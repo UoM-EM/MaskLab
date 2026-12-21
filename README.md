@@ -4,22 +4,23 @@ A fast, native mask-layout editor for lithography, written in Rust, that runs on
 It is designed for day-to-day device design, with one key feature:
 **background images registered to the design**, so you can draw devices directly onto a micrograph of your sample.
 
-## Build and run on a Mac
+## Build and install on a Mac
 
 1. Install Rust (once):
    ```
    curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
    ```
-   Then open a new Terminal window. If macOS asks to install the Xcode command-line tools, accept.
+   Then open a new Terminal window.
 2. In this folder:
    ```
-   ./build_mac.sh            # app for your Mac
-   ./build_mac.sh universal  # one app that runs on both Apple Silicon and Intel Macs
+   ./build_mac.sh             # build and install into /Applications (replaces the old version)
+   ./build_mac.sh universal   # same, as one app for Apple Silicon and Intel Macs
+   ./build_mac.sh local       # build only, leaving MaskLab.app in this folder
    ```
-3. `open MaskLab.app`, or drag it into Applications.
+   Quit MaskLab before updating. The script stops if MaskLab is still running, so unsaved work isn't lost. If `/Applications` isn't writable for your account, it installs into `~/Applications` instead.
+3. Open MaskLab from Launchpad or Spotlight.
 
-The first build downloads dependencies and takes a few minutes. Later builds are quick.
-To run straight from source while developing, use `cargo run --release -- design.gds sample.png`.
+Updating never touches your settings, recent files or autosaves (they live in `~/Library/Application Support/MaskLab`) or your project files. The first build downloads dependencies and takes a few minutes; later builds are quick.
 
 ## File formats
 

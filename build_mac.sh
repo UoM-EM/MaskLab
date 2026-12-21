@@ -1,7 +1,13 @@
 #!/usr/bin/env bash
-# Builds MaskLab.app for macOS (Apple Silicon and/or Intel).
-# Usage:  ./build_mac.sh            -> app for this Mac's architecture
-#         ./build_mac.sh universal  -> one app that runs on both Apple Silicon and Intel Macs
+# Builds MaskLab.app for macOS and installs it into the Applications folder,
+# replacing any older version there.
+#
+# Usage:  ./build_mac.sh             build for this Mac and install into /Applications
+#         ./build_mac.sh universal   one app for both Apple Silicon and Intel Macs, installed
+#         ./build_mac.sh local       build only, leave MaskLab.app in this folder
+#
+# Settings, recent files and autosaves live in ~/Library/Application Support/MaskLab,
+# so replacing the app never touches them.
 set -euo pipefail
 cd "$(dirname "$0")"
 
@@ -12,10 +18,19 @@ if ! command -v cargo >/dev/null 2>&1; then
   exit 1
 fi
 
-APP="MaskLab.app"
+MODE="install"
+ARCH="native"
+for arg in "$@"; do
+  case "$arg" in
+    universal) ARCH="universal" ;;
+    local) MODE="local" ;;
+    *) echo "Unknown option: $arg  (use: universal, local)"; exit 1 ;;
+  esac
+done
+
 VERSION=$(grep '^version' Cargo.toml | head -1 | cut -d '"' -f2)
 
-if [[ "${1:-}" == "universal" ]]; then
+if [[ "$ARCH" == "universal" ]]; then
   rustup target add aarch64-apple-darwin x86_64-apple-darwin
   cargo build --release --target aarch64-apple-darwin
   cargo build --release --target x86_64-apple-darwin
@@ -28,6 +43,12 @@ else
   BIN=target/release/masklab
 fi
 
+# Assemble the bundle (inside target/ when installing, so this folder stays tidy)
+if [[ "$MODE" == "install" ]]; then
+  APP="target/MaskLab.app"
+else
+  APP="MaskLab.app"
+fi
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN" "$APP/Contents/MacOS/masklab"
@@ -57,8 +78,32 @@ PLIST
 # Ad-hoc signature so macOS will run the locally built app.
 codesign --force --deep --sign - "$APP" >/dev/null 2>&1 || true
 
+if [[ "$MODE" == "local" ]]; then
+  touch "$APP"
+  echo
+  echo "Built $APP (not installed). Run:  open $APP"
+  exit 0
+fi
+
+# Don't replace the app while it is running (it might have unsaved work).
+if pgrep -xq masklab; then
+  echo
+  echo "MaskLab is still running. Save your work and quit it (Cmd+Q), then run this script again."
+  echo "(The new version is built; installing only takes a moment.)"
+  exit 1
+fi
+
+# Install into /Applications, or ~/Applications if /Applications isn't writable.
+DEST_DIR="/Applications"
+if [[ ! -w "$DEST_DIR" ]]; then
+  DEST_DIR="$HOME/Applications"
+  mkdir -p "$DEST_DIR"
+fi
+DEST="$DEST_DIR/MaskLab.app"
+rm -rf "$DEST"
+cp -R "$APP" "$DEST"
+touch "$DEST"   # make Finder/Dock pick up the new icon
+
 echo
-# Make Finder/Dock pick up the new icon
-touch "$APP"
-echo "Built $APP"
-echo "Drag it into /Applications, or run:  open $APP"
+echo "Installed MaskLab ${VERSION} into $DEST"
+echo "Open it from Launchpad / Spotlight, or run:  open \"$DEST\""
