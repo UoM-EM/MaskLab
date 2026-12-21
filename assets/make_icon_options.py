@@ -1,4 +1,8 @@
-import cairocffi as cairo, math
+# Draws the six candidate app icons (o1.png … o6.png) into assets/icon_options/.
+# Option 3 is the current icon. Needs: pip install cairocffi
+import cairocffi as cairo, math, os
+OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "icon_options")
+os.makedirs(OUT, exist_ok=True)
 S=1024
 def rrect(c,x,y,w,h,r):
     c.new_sub_path(); c.arc(x+w-r,y+r,r,-math.pi/2,0); c.arc(x+w-r,y+h-r,r,0,math.pi/2)
@@ -39,7 +43,7 @@ def icon1():
     c.set_source_rgb(1,0.78,0.3)
     for x in (300,360,640,700): c.rectangle(x,770,30,22); c.fill()
     c.arc(cx,790,16,0,2*math.pi); c.set_source_rgb(1,1,1); c.fill()
-    s.write_to_png('/home/claude/icons/o1.png')
+    s.write_to_png(os.path.join(OUT, 'o1.png'))
 
 # 2. Layout layers (flat, Manhattan)
 def icon2():
@@ -58,7 +62,7 @@ def icon2():
     # alignment crosses red
     for (x,y) in [(200,200),(824,200),(200,824),(824,824)]:
         c.set_source_rgb(*cols['red']); c.rectangle(x-36,y-7,72,14); c.fill(); c.rectangle(x-7,y-36,14,72); c.fill()
-    s.write_to_png('/home/claude/icons/o2.png')
+    s.write_to_png(os.path.join(OUT, 'o2.png'))
 
 # 3. Write field + crosshair + beam spot
 def icon3():
@@ -79,7 +83,7 @@ def icon3():
         c.move_to(a,b); c.line_to(cc,d); c.stroke()
     rg=cairo.RadialGradient(512,512,0,512,512,60); rg.add_color_stop_rgba(0,1,0.95,0.6,1); rg.add_color_stop_rgba(1,1,0.8,0.3,0)
     c.arc(512,512,60,0,2*math.pi); c.set_source(rg); c.fill()
-    s.write_to_png('/home/claude/icons/o3.png')
+    s.write_to_png(os.path.join(OUT, 'o3.png'))
 
 # 4. Device on a 2D flake
 def icon4():
@@ -98,7 +102,7 @@ def icon4():
         c.move_to(a[0]+nx*w0,a[1]+ny*w0); c.line_to(b[0]+nx*w1,b[1]+ny*w1); c.line_to(b[0]-nx*w1,b[1]-ny*w1); c.line_to(a[0]-nx*w0,a[1]-ny*w0); c.close_path(); c.fill()
     for (x,y) in [(215,320),(215,700),(809,320),(809,700),(512,205),(512,819)]:
         rrect(c,x-42,y-42,84,84,10); c.fill()
-    s.write_to_png('/home/claude/icons/o4.png')
+    s.write_to_png(os.path.join(OUT, 'o4.png'))
 
 # 5. Monogram M built from layout rectangles + ruler edge
 def icon5():
@@ -118,7 +122,7 @@ def icon5():
     for i in range(6):
         r(360+i*25,300+i*40,60,60,(0.95,0.35,0.35)); r(604-i*25,300+i*40,60,60,(0.95,0.35,0.35))
     c.set_source_rgb(0.12,0.14,0.2); c.set_line_width(6); c.set_dash([14,10]); c.rectangle(220,270,584,540); c.stroke(); c.set_dash([])
-    s.write_to_png('/home/claude/icons/o5.png')
+    s.write_to_png(os.path.join(OUT, 'o5.png'))
 
 # 6. Isometric chip, flat schematic (grown-up version of the current one)
 def icon6():
@@ -146,6 +150,6 @@ def icon6():
     c.move_to(cx-22,360); c.line_to(cx+22,360); c.line_to(tx+3,ty); c.line_to(tx-3,ty); c.close_path(); c.set_source(g); c.fill()
     rg=cairo.RadialGradient(tx,ty,0,tx,ty,45); rg.add_color_stop_rgba(0,1,1,1,1); rg.add_color_stop_rgba(1,0.45,0.95,1,0)
     c.arc(tx,ty,45,0,2*math.pi); c.set_source(rg); c.fill()
-    s.write_to_png('/home/claude/icons/o6.png')
+    s.write_to_png(os.path.join(OUT, 'o6.png'))
 
 for f in (icon1,icon2,icon3,icon4,icon5,icon6): f()

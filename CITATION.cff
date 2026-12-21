@@ -1,0 +1,18 @@
+cff-version: 1.2.0
+message: "If you use MaskLab in your research, please cite it as below."
+title: "MaskLab: a mask layout editor for electron-beam and optical lithography"
+type: software
+authors:
+  - family-names: "Sullivan-Allsop"
+    given-names: "Sam"
+    affiliation: "University of Manchester"
+version: "0.3.0"
+license: GPL-3.0-or-later
+repository-code: "https://github.com/UoM-EM/MaskLab"
+keywords:
+  - lithography
+  - electron-beam lithography
+  - nanofabrication
+  - GDSII
+  - OASIS
+  - mask layout

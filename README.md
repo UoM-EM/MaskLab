@@ -72,6 +72,18 @@ cargo test                   # format round-trip and geometry tests
 | `src/settings.rs` | settings, autosave/recovery, safe file writing |
 | `src/app.rs`, `src/app/tools.rs` | the editor interface (egui) |
 
+## Citing MaskLab
+
+If MaskLab helps your research, please cite it. GitHub's **"Cite this repository"** button (from [CITATION.cff](CITATION.cff)) gives the reference in APA and BibTeX formats.
+
+## Contributing
+
+Bug reports and suggestions are welcome as GitHub issues. See [CONTRIBUTING.md](CONTRIBUTING.md). Changes between versions are listed in [CHANGELOG.md](CHANGELOG.md).
+
+## Disclaimer
+
+MaskLab is research software. Always check exported pattern files in your exposure tool's own software (for example, the Raith viewer) before writing on a real sample.
+
 ## License
 
 Copyright (C) 2026 the MaskLab authors.
@@ -80,4 +92,4 @@ MaskLab is free software: you can redistribute it and/or modify it under the ter
 
 MaskLab is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the [LICENSE](LICENSE) file for details.
 
-The third-party libraries used (egui/eframe, i_overlay, image, rfd, serde, flate2, winresource) are under MIT or Apache-2.0 licences, which are compatible with the GPL.
+The third-party libraries used (egui/eframe, i_overlay, image, rfd, serde, flate2, winresource) are under MIT or Apache-2.0 licences. The fonts built into the interface by egui (Ubuntu Light, Hack, Noto Emoji, emoji-icon-font) are under the Ubuntu Font Licence 1.0, MIT/Bitstream Vera, and SIL Open Font License 1.1. All of these are compatible with distributing MaskLab under the GPL.
