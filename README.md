@@ -7,6 +7,22 @@ MaskLab is built for day-to-day device design in nanofabrication. Its key featur
 
 ![MaskLab with a sample micrograph registered to the design](docs/images/screenshot.png)
 
+## Download
+
+[![Download for macOS](https://img.shields.io/badge/Download-macOS-555555?style=for-the-badge&logo=apple&logoColor=white)](https://github.com/UoM-EM/MaskLab/releases/latest/download/MaskLab-macOS.zip)
+[![Download for Windows](https://img.shields.io/badge/Download-Windows-0078D6?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/UoM-EM/MaskLab/releases/latest/download/MaskLab-Windows.zip)
+[![Download for Linux](https://img.shields.io/badge/Download-Linux-E95420?style=for-the-badge&logo=linux&logoColor=white)](https://github.com/UoM-EM/MaskLab/releases/latest/download/MaskLab-Linux-x86_64.tar.gz)
+
+[![Latest release](https://img.shields.io/github/v/release/UoM-EM/MaskLab?label=latest%20version)](https://github.com/UoM-EM/MaskLab/releases/latest) · [All releases and release notes](https://github.com/UoM-EM/MaskLab/releases)
+
+| System | After downloading |
+|---|---|
+| **macOS** (Apple Silicon + Intel) | Unzip and drag **MaskLab.app** into Applications. The first time, right-click it → **Open**. If macOS says it's damaged or can't be verified: **System Settings → Privacy & Security → Open Anyway**. |
+| **Windows** 10/11 | Unzip and run **MaskLab.exe**. If SmartScreen warns, click **More info → Run anyway**. |
+| **Linux** (x86-64) | Extract and run `./MaskLab/masklab`. |
+
+To build it yourself instead, or to get Start Menu and applications-menu entries, see [Install from source](#install-from-source).
+
 ## Features
 
 - **Drawing:** rectangles, polygons, paths (including zero-width single-pixel lines), circles, polygon text, cells and arrays, and exact numeric editing.
@@ -18,7 +34,7 @@ MaskLab is built for day-to-day device design in nanofabrication. Its key featur
 - **File formats:** GDSII, compressed GDSII, OASIS, CIF, DXF and SVG.
 - **Safety nets:** autosave with crash recovery, safe saves with `.bak` backups, and undo/redo.
 
-## Install
+## Install from source
 
 You build MaskLab from source with Rust. This is one command after a one-time Rust install, and the first build takes a few minutes.
 
@@ -32,7 +48,7 @@ To update, quit MaskLab, get the latest code (`git pull`) and run the same build
 
 Full step-by-step instructions, including updating, uninstalling and troubleshooting, are in **[docs/INSTALL.md](docs/INSTALL.md)**.
 
-**No Rust needed:** ready-built programs for macOS, Windows and Linux are on the **[Releases](https://github.com/UoM-EM/MaskLab/releases)** page.
+No Rust needed? Use the [Download](#download) buttons above.
 
 ## Using MaskLab
 

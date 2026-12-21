@@ -204,9 +204,9 @@ To use MaskLab without installing Rust, download a ready-built program from the 
 
 | System | File | Install |
 |---|---|---|
-| macOS | `MaskLab-<version>-macOS.zip` | Unzip and drag **MaskLab.app** into Applications. The first time, right-click it → **Open**. If macOS says it's damaged or can't be verified, use **System Settings → Privacy & Security → Open Anyway**, or run `xattr -dr com.apple.quarantine /Applications/MaskLab.app`. This is because the download isn't notarised by Apple. |
-| Windows | `MaskLab-<version>-Windows.zip` | Unzip and run **MaskLab.exe**. If SmartScreen warns, click **More info → Run anyway**. |
-| Linux | `MaskLab-<version>-Linux-x86_64.tar.gz` | Extract and run `./MaskLab/masklab`. |
+| macOS | [`MaskLab-macOS.zip`](https://github.com/UoM-EM/MaskLab/releases/latest/download/MaskLab-macOS.zip) | Unzip and drag **MaskLab.app** into Applications. The first time, right-click it → **Open**. If macOS says it's damaged or can't be verified, use **System Settings → Privacy & Security → Open Anyway**, or run `xattr -dr com.apple.quarantine /Applications/MaskLab.app`. This is because the download isn't notarised by Apple. |
+| Windows | [`MaskLab-Windows.zip`](https://github.com/UoM-EM/MaskLab/releases/latest/download/MaskLab-Windows.zip) | Unzip and run **MaskLab.exe**. If SmartScreen warns, click **More info → Run anyway**. |
+| Linux | [`MaskLab-Linux-x86_64.tar.gz`](https://github.com/UoM-EM/MaskLab/releases/latest/download/MaskLab-Linux-x86_64.tar.gz) | Extract and run `./MaskLab/masklab`. |
 
 These are plain programs without Start Menu or applications-menu entries. For those, build with the scripts above.
 

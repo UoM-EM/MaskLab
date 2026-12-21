@@ -2,6 +2,8 @@
 # whenever a version tag is pushed, e.g.:
 #   git tag -a v0.3.0 -m "MaskLab 0.3.0" && git push origin v0.3.0
 # (If Zenodo is connected to the repository, each release also gets a DOI.)
+# File names have no version number, so these links always fetch the newest release:
+#   https://github.com/<owner>/<repo>/releases/latest/download/MaskLab-macOS.zip  (etc.)
 name: Release
 
 on:
@@ -46,7 +48,7 @@ jobs:
         run: |
           ./install/macos.sh universal local
           mkdir -p dist
-          ditto -c -k --keepParent MaskLab.app "dist/MaskLab-${{ github.ref_name }}-macOS.zip"
+          ditto -c -k --keepParent MaskLab.app "dist/MaskLab-macOS.zip"
 
       - name: Package (Windows)
         if: runner.os == 'Windows'
@@ -56,7 +58,7 @@ jobs:
           New-Item -ItemType Directory -Force -Path pkg, dist | Out-Null
           Copy-Item target\release\masklab.exe pkg\MaskLab.exe
           Copy-Item README.md, LICENSE pkg\
-          Compress-Archive -Path pkg\* -DestinationPath "dist\MaskLab-${{ github.ref_name }}-Windows.zip"
+          Compress-Archive -Path pkg\* -DestinationPath "dist\MaskLab-Windows.zip"
 
       - name: Package (Linux)
         if: runner.os == 'Linux'
@@ -66,7 +68,7 @@ jobs:
           cp target/release/masklab MaskLab/
           cp assets/icons/icon_256.png MaskLab/masklab.png
           cp README.md LICENSE MaskLab/
-          tar czf "dist/MaskLab-${{ github.ref_name }}-Linux-x86_64.tar.gz" MaskLab
+          tar czf "dist/MaskLab-Linux-x86_64.tar.gz" MaskLab
 
       - uses: actions/upload-artifact@v4
         with:
@@ -94,9 +96,9 @@ jobs:
 
             | System | File | How to install |
             |---|---|---|
-            | **macOS** (Apple Silicon + Intel) | `MaskLab-${{ github.ref_name }}-macOS.zip` | Unzip and drag **MaskLab.app** into Applications. The app isn't notarised by Apple, so the first time, right-click it → **Open**. If macOS says the app is damaged or can't be verified, open **System Settings → Privacy & Security → Open Anyway**, or run `xattr -dr com.apple.quarantine /Applications/MaskLab.app` in Terminal. |
-            | **Windows** 10/11 | `MaskLab-${{ github.ref_name }}-Windows.zip` | Unzip anywhere and run **MaskLab.exe**. If SmartScreen warns, click **More info → Run anyway**. |
-            | **Linux** (x86-64) | `MaskLab-${{ github.ref_name }}-Linux-x86_64.tar.gz` | Extract and run `./MaskLab/masklab`. |
+            | **macOS** (Apple Silicon + Intel) | `MaskLab-macOS.zip` | Unzip and drag **MaskLab.app** into Applications. The app isn't notarised by Apple, so the first time, right-click it → **Open**. If macOS says the app is damaged or can't be verified, open **System Settings → Privacy & Security → Open Anyway**, or run `xattr -dr com.apple.quarantine /Applications/MaskLab.app` in Terminal. |
+            | **Windows** 10/11 | `MaskLab-Windows.zip` | Unzip anywhere and run **MaskLab.exe**. If SmartScreen warns, click **More info → Run anyway**. |
+            | **Linux** (x86-64) | `MaskLab-Linux-x86_64.tar.gz` | Extract and run `./MaskLab/masklab`. |
 
             To build from source and install with menu and Start Menu entries, see [docs/INSTALL.md](https://github.com/${{ github.repository }}/blob/${{ github.ref_name }}/docs/INSTALL.md).
 
