@@ -323,9 +323,11 @@ pub fn read(text: &str) -> Result<Library, String> {
         if cells.iter().any(|c| c.name == t.name) {
             t.name = "TOP_CIF".into();
         }
-        lib.cells.push(t);
+        lib.add_cell(t);
     }
-    lib.cells.extend(cells);
+    for c in cells {
+        lib.add_cell(c);
+    }
     if lib.cells.is_empty() {
         return Err("No geometry found in CIF file".into());
     }
@@ -376,12 +378,12 @@ mod tests {
     #[test]
     fn roundtrip() {
         let mut lib = Library::new();
-        lib.cells.push(Cell::new("SUB"));
-        lib.cells[1].shapes.push(Shape { layer: 1, dt: 0, g: Geom::Rect { min: p(0.0, 0.0), max: p(2.0, 4.0) } });
+        lib.add_cell(Cell::new("SUB"));
+        lib.cell_mut(1).shapes.push(Shape { layer: 1, dt: 0, g: Geom::Rect { min: p(0.0, 0.0), max: p(2.0, 4.0) } });
         let mut r = CellRef::new("SUB", p(10.0, 0.0));
         r.rot = 90.0;
         r.mirror = true;
-        lib.cells[0].refs.push(r);
+        lib.cell_mut(0).refs.push(r);
         let txt = write(&lib);
         let back = read(&txt).unwrap();
         let top = back.cells.iter().find(|c| c.name == "TOP").unwrap();

@@ -25,54 +25,77 @@ To run straight from source while developing, use `cargo run --release -- design
 
 | From | How |
 |---|---|
-| CIF `.cif` | File ▸ Open (or drag the file onto the window). Layer names are kept. |
+| CIF `.cif` | File > Open (or drag the file onto the window). Layer names are kept. |
 | GDSII `.gds` | Open directly. |
-| Back to either tool / your EBL software | File ▸ Export GDSII (1 nm database unit) or Export CIF. |
+| AutoCAD / other CAD `.dxf` | File > Import DXF… (choose units, or use the file's own). |
+| To the Raith | File > Export GDSII for Raith… (Cmd+E) — see below. |
 
-GDSII is the safest exchange format. Hierarchy, arrays (AREF), rotation, mirroring and magnification all round-trip.
+## Exporting for the Raith (Cmd+E)
+
+The export writes plain GDSII with a 1 nm database unit and cleans the design for the Raith's pattern processing:
+
+- **Merge overlaps** on each layer, so overlapping shapes don't get a double dose. Tick *Flatten* to also merge overlaps between cell references.
+- **Holes** (rings, windows) are split into hole-free pieces that meet exactly.
+- **Vertex limit:** polygons are split to stay under the limit (199 by default; 8190 is also available).
+- **Arrays:** rotated or mirrored arrays are expanded into single references. Plain arrays stay as arrays.
+- **Paths:** zero-width paths are kept as paths, which the Raith exposes as single-pixel lines (SPL).
+- **Warnings:** the export flags layers above 63, unusual cell names, GDS text labels (not exposed) and magnified references.
+- **Read-back check:** the written file is read back in, and the cell count, shape count and extents are checked.
+- **Backup:** the previous file with the same name is kept as `.bak`.
+
+*Export exactly as drawn* skips all clean-up. Set dose factors per layer in the Raith software. The **Dose test matrix** tool puts each copy on its own layer for that.
 
 ## Background images (sample registration)
 
-1. **Background images ▸ + Add image…** (PNG, JPEG, TIFF, BMP; 16-bit TIFFs are converted). You can also drag the image onto the window.
-2. If you know the camera calibration, type **µm / pixel** directly. Otherwise:
-3. **Align with points…** → click a feature on the image (for example an alignment mark or flake corner), then click the same point in the design.
-   Design clicks snap to vertices and the grid, and you can also type exact coordinates.
-   - 2 point pairs: rotation, uniform scale and offset.
-   - 3 or more: least-squares fit. The RMS error is shown so you can judge the registration.
-   - Tick *affine* if the image has non-square pixels or shear, or *mirrored* for back-side or inverted views.
-4. Adjust opacity, lock the image, or draw it above the design for overlay checks.
+1. **Background images > + Add image…** (PNG, JPEG, TIFF, BMP), or drag it onto the window.
+2. Type the **µm / pixel** if you know it, or use **Align with points…**: click a feature on the image, then the same point in the design. Use 2 points for rotation, scale and offset, or 3 or more for a least-squares fit. The RMS error is shown.
+3. **Trace flake outline (K):** click inside a flake (or any region of similar colour) on the image to get its outline as a polygon on the active layer. *Tolerance* sets how different a colour may be and still count as the same region. *Smooth px* simplifies the edge.
 
-Image placement is saved in the `.masklab` project file. The file stores a link to the image, not a copy.
+## Shape operations (Properties panel)
+
+The **first shape you select is A**; shift-click adds B.
+
+- **Merge** (union, on each layer), **Subtract** (A − B), **Intersect**, **XOR**.
+- **Grow / Shrink** by a set amount (bias). Corners stay sharp, or tick *round*.
+- **Round corners** (fillet radius).
+- **Move to coordinates:** put the selection's centre or a chosen corner at an exact x, y.
+- **Tools > Layer boolean…** runs the same operations on whole layers.
+
+## Moving things
+
+- Drag selected items. They snap to the grid; hold ⌥ to move freely.
+- **Move tool (G):** click a base point, then the destination. Both snap to vertices and the grid, as in other layout tools.
+- Arrow keys nudge by one grid step (Shift = 10 steps). Properties also has dx/dy and *Move to*.
+
+## Generators and arrays (Tools menu)
+
+- **Pattern generators:** alignment cross, 4-marker set, square marker, ring, arc, contact pad + taper + lead, rounded rectangle, vernier (2 layers), resolution gratings. Place them by clicking (a preview follows the cursor) or at typed coordinates.
+- **Dose test matrix:** copies of the selection, one layer (or datatype) per dose step, labelled with the dose factor.
+- **Array…** (Edit menu or Properties) can add exposed labels A1, A2 … B1 …
+- **Design rule check:** minimum width and spacing, sharp angles, self-intersections, vertex count and write-field crossings. Problems are marked on the canvas.
+
+## View
+
+- **Rulers** run along the top and left edges, with the cursor position marked.
+- **Write fields:** View > Show write fields (size and origin are adjustable). Shapes crossing a field edge are outlined in red.
 
 ## Controls
 
 | | |
 |---|---|
 | Pan | two-finger scroll, middle-drag, or Space + drag |
-| Zoom | pinch, or ⌘ + scroll (View ▸ "Scroll wheel zooms" for a mouse) |
+| Zoom | pinch, or ⌘ + scroll (View > "Scroll wheel zooms" for a mouse) |
 | Fit | F |
-| Tools | V select · R rectangle · P polygon · W path · C circle · T text · M ruler · H pan |
+| Tools | V select · G move · R rectangle · P polygon · W path · C circle · T text · M ruler · H pan · K trace |
 | Finish polygon or path | double-click, right-click, Enter, or click the first point |
-| Move | drag the selection, arrow keys (Shift = 10×), or type dx/dy |
-| Rotate | Q / E (±90°); flip buttons in Properties |
-| Edit | ⌘Z / ⇧⌘Z undo/redo · ⌘C / ⌘V copy/paste (works between cells) · ⌘D duplicate · ⌫ delete |
-| Hierarchy | ⌘G group selection into a new cell · double-click a reference to edit that cell |
-| Snapping | to grid and to existing vertices; hold ⌥ to draw freely; G toggles grid snapping |
+| Edit | ⌘Z / ⇧⌘Z undo/redo · ⌘C / ⌘V · ⌘D duplicate · ⌘G group into cell · ⌫ delete · Q / E rotate 90° |
+| Snapping | grid and vertices; hold ⌥ for free placement; S toggles grid snap |
 
-Exact values are typed in the **Properties** panel: rectangle position and size, circle centre and radius, polygon vertices, and reference origin, rotation and array pitch.
+## Safety nets
 
-**Text tool:** "as polygons" writes labels as non-overlapping rectangles, so they are exposed by e-beam or laser writers.
-Plain GDS TEXT labels are only annotations and are not written.
-
-**Arrays:** select one cell reference and use *Array…* to make a compact GDS array (AREF). Any other selection is copied.
-
-## Notes and limits (v0.1)
-
-- Coordinates are stored in µm as 64-bit floats. GDS export rounds to a 1 nm grid.
-- Circles are exported as polygons with the segment count you choose (default 64).
-- GDS paths are exported as flush-ended (pathtype 0). Paths with extended ends are converted on import.
-- CIF calls cannot carry magnification, so use GDS for magnified references.
-- Not yet included: boolean operations (merge/subtract), DXF import and export, and proximity correction.
+- **Autosave** every 2 minutes. If MaskLab crashes, you're offered recovery at the next start.
+- **Safe saves:** projects and exports are written to a temporary file and then renamed, and the previous version is kept as `.bak`.
+- **Remembered settings:** grid, rulers, write fields, trace settings and recent files are kept in `~/Library/Application Support/MaskLab/`.
 
 ## Code layout
 
@@ -82,7 +105,14 @@ src/model.rs  library / cells / shapes / references
 src/gds.rs    GDSII reader and writer
 src/cif.rs    CIF reader and writer
 src/font.rs   5×7 polygon font for exposed labels
-src/app.rs    the editor UI (egui)
+src/boolean.rs  merge/subtract/intersect/XOR, grow/shrink, holes (i_overlay engine)
+src/raith.rs  Raith-safe export preparation and read-back verification
+src/drc.rs    design rule check
+src/trace.rs  flake outline tracing from images
+src/generators.rs  pattern generators and corner rounding
+src/dxf.rs    DXF import
+src/settings.rs  settings, autosave/recovery, safe file writing
+src/app.rs, src/app/tools.rs  the editor UI (egui)
 ```
 
 `cargo test` runs the format round-trip and geometry tests.

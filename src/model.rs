@@ -3,6 +3,7 @@
 use crate::geom::*;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
+use std::sync::Arc;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub enum Geom {
@@ -27,7 +28,10 @@ impl Geom {
         }
     }
     pub fn bbox(&self) -> BBox {
-        BBox::from_pts(&self.outline())
+        match self {
+            Geom::Path { pts, width } => BBox::from_pts(pts).expand(width / 2.0),
+            _ => BBox::from_pts(&self.outline()),
+        }
     }
     /// Points that can be snapped to.
     pub fn snap_points(&self) -> Vec<P> {
@@ -209,7 +213,8 @@ impl Layer {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Library {
     pub name: String,
-    pub cells: Vec<Cell>,
+    /// Cells are shared (copy-on-write) so undo snapshots are cheap.
+    pub cells: Vec<Arc<Cell>>,
     pub layers: Vec<Layer>,
 }
 
@@ -217,7 +222,7 @@ impl Library {
     pub fn new() -> Self {
         Library {
             name: "LIB".into(),
-            cells: vec![Cell::new("TOP")],
+            cells: vec![Arc::new(Cell::new("TOP"))],
             layers: vec![
                 Layer::new(1, 0, "EBL fine"),
                 Layer::new(2, 0, "EBL coarse"),
@@ -225,6 +230,13 @@ impl Library {
                 Layer::new(4, 0, "Optical litho"),
             ],
         }
+    }
+    pub fn cell_mut(&mut self, i: usize) -> &mut Cell {
+        Arc::make_mut(&mut self.cells[i])
+    }
+    pub fn add_cell(&mut self, c: Cell) -> usize {
+        self.cells.push(Arc::new(c));
+        self.cells.len() - 1
     }
     pub fn cell_map(&self) -> HashMap<String, usize> {
         self.cells.iter().enumerate().map(|(i, c)| (c.name.clone(), i)).collect()
@@ -368,12 +380,14 @@ impl Library {
     pub fn rename_cell(&mut self, idx: usize, new_name: &str) {
         let old = self.cells[idx].name.clone();
         for c in &mut self.cells {
-            for r in &mut c.refs {
-                if r.cell == old {
-                    r.cell = new_name.to_string();
+            if c.refs.iter().any(|r| r.cell == old) {
+                for r in &mut Arc::make_mut(c).refs {
+                    if r.cell == old {
+                        r.cell = new_name.to_string();
+                    }
                 }
             }
         }
-        self.cells[idx].name = new_name.to_string();
+        self.cell_mut(idx).name = new_name.to_string();
     }
 }

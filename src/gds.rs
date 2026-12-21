@@ -257,7 +257,7 @@ pub fn read(data: &[u8]) -> Result<Library, String> {
             }
             ENDSTR => {
                 if let Some(c) = cur.take() {
-                    lib.cells.push(c);
+                    lib.add_cell(c);
                 }
             }
             BOUNDARY | PATH | SREF | AREF | TEXT | BOX => el = Some(El { kind: rt, cols: 1, rows: 1, ..Default::default() }),
@@ -433,14 +433,14 @@ mod tests {
     #[test]
     fn roundtrip() {
         let mut lib = Library::new();
-        lib.cells.push(Cell::new("SUB"));
-        lib.cells[1].shapes.push(Shape { layer: 1, dt: 0, g: Geom::Rect { min: p(0.0, 0.0), max: p(1.5, 2.25) } });
-        lib.cells[1].shapes.push(Shape {
+        lib.add_cell(Cell::new("SUB"));
+        lib.cell_mut(1).shapes.push(Shape { layer: 1, dt: 0, g: Geom::Rect { min: p(0.0, 0.0), max: p(1.5, 2.25) } });
+        lib.cell_mut(1).shapes.push(Shape {
             layer: 2,
             dt: 3,
             g: Geom::Polygon { pts: vec![p(0., 0.), p(5., 0.), p(5., 5.), p(2., 1.)] },
         });
-        lib.cells[1].shapes.push(Shape { layer: 2, dt: 0, g: Geom::Path { pts: vec![p(0., 0.), p(10., 0.)], width: 0.1 } });
+        lib.cell_mut(1).shapes.push(Shape { layer: 2, dt: 0, g: Geom::Path { pts: vec![p(0., 0.), p(10., 0.)], width: 0.1 } });
         let mut r = CellRef::new("SUB", p(10.0, 20.0));
         r.rot = 90.0;
         r.mirror = true;
@@ -448,7 +448,7 @@ mod tests {
         r.rows = 2;
         r.col_pitch = p(0.0, 7.0);
         r.row_pitch = p(-9.0, 0.0);
-        lib.cells[0].refs.push(r.clone());
+        lib.cell_mut(0).refs.push(r.clone());
         let bytes = write(&lib).unwrap();
         let back = read(&bytes).unwrap();
         assert_eq!(back.cells.len(), 2);

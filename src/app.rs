@@ -7,7 +7,9 @@ use eframe::egui::{
     self, Align2, Color32, FontId, Key, KeyboardShortcut, Mesh, Modifiers, PointerButton, Pos2, Rect, Sense, Stroke, Vec2,
 };
 use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
+
+mod tools;
 use std::path::{Path, PathBuf};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -22,6 +24,9 @@ enum Tool {
     Place,
     Pan,
     MoveImage,
+    Move,
+    Trace,
+    Generate,
 }
 
 impl Tool {
@@ -37,6 +42,9 @@ impl Tool {
             Tool::Place => "Place cell",
             Tool::Pan => "Pan (H)",
             Tool::MoveImage => "Move image",
+            Tool::Move => "Move (G)",
+            Tool::Trace => "Trace image (K)",
+            Tool::Generate => "Place pattern",
         }
     }
 }
@@ -74,6 +82,7 @@ struct BgImage {
     visible: bool,
     locked: bool,
     on_top: bool,
+    trace: Option<crate::trace::TraceImage>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -183,6 +192,7 @@ pub struct App {
     new_cell_name: String,
     rename_buf: String,
     fit_pending: bool,
+    x: tools::Extra,
 }
 
 impl App {
@@ -232,7 +242,16 @@ impl App {
             new_cell_name: "CELL".into(),
             rename_buf: "TOP".into(),
             fit_pending: false,
+            x: tools::Extra::new(),
         };
+        {
+            let st = app.x.settings.clone();
+            app.grid = st.grid;
+            app.snap_grid = st.snap_grid;
+            app.snap_vertex = st.snap_vertex;
+            app.show_grid = st.show_grid;
+            app.scroll_zooms = st.scroll_zooms;
+        }
         // Files passed on the command line, e.g. `masklab design.gds sample.png`.
         for a in std::env::args().skip(1) {
             let path = PathBuf::from(a);
@@ -248,6 +267,7 @@ impl App {
     // ------------------------------------------------------------------ edits
 
     fn push_undo(&mut self) {
+        self.x.rev += 1;
         self.undo.push((self.lib.clone(), self.cur));
         if self.undo.len() > 200 {
             self.undo.remove(0);
@@ -295,7 +315,7 @@ impl App {
         &self.lib.cells[self.cur]
     }
     fn cell_mut(&mut self) -> &mut Cell {
-        &mut self.lib.cells[self.cur]
+        self.lib.cell_mut(self.cur)
     }
     fn active_key(&self) -> (u16, u16) {
         let l = &self.lib.layers[self.active_layer.min(self.lib.layers.len() - 1)];
@@ -515,7 +535,7 @@ impl App {
         }
         // delete_selection pushes undo
         self.delete_selection();
-        self.lib.cells.push(cell);
+        self.lib.add_cell(cell);
         self.cell_mut().refs.push(CellRef::new(&name, anchor));
         self.sel = vec![Sel::Ref(self.cell().refs.len() - 1)];
         self.status = format!("Grouped into new cell '{}'", name);
@@ -680,11 +700,20 @@ impl App {
                     self.file_path = None;
                 }),
             "masklab" | "json" => self.load_project(ctx, path),
+            "dxf" => {
+                self.import_dxf(path, None);
+                Ok(())
+            }
             "png" | "jpg" | "jpeg" | "tif" | "tiff" | "bmp" => self.add_image(ctx, path),
             _ => Err(format!("Unsupported file type: .{}", ext)),
         };
-        if let Err(e) = res {
-            self.status = format!("Error opening {}: {}", name, e);
+        match res {
+            Err(e) => self.status = format!("Error opening {}: {}", name, e),
+            Ok(()) => {
+                if matches!(ext.as_str(), "gds" | "gds2" | "gdsii" | "cif" | "masklab" | "dxf") {
+                    self.x.settings.add_recent(path);
+                }
+            }
         }
     }
     fn load_project(&mut self, ctx: &egui::Context, path: &Path) -> Result<(), String> {
@@ -708,10 +737,12 @@ impl App {
                 visible: m.visible,
                 locked: m.locked,
                 on_top: m.on_top,
+                trace: None,
             };
             match load_texture(ctx, &m.path) {
-                Ok((tex, w, h)) => {
+                Ok((tex, w, h, tr)) => {
                     img.tex = Some(tex);
+                    img.trace = Some(tr);
                     img.w = w;
                     img.h = h;
                 }
@@ -726,7 +757,7 @@ impl App {
         }
         Ok(())
     }
-    fn save_project(&mut self, path: &Path) -> Result<(), String> {
+    fn project_json(&self) -> Result<String, String> {
         let proj = Project {
             format: "MaskLab project".into(),
             version: 1,
@@ -747,8 +778,12 @@ impl App {
                 .collect(),
             grid: self.grid,
         };
-        let txt = serde_json::to_string_pretty(&proj).map_err(|e| e.to_string())?;
-        std::fs::write(path, txt).map_err(|e| e.to_string())?;
+        serde_json::to_string_pretty(&proj).map_err(|e| e.to_string())
+    }
+    fn save_project(&mut self, path: &Path) -> Result<(), String> {
+        let txt = self.project_json()?;
+        crate::settings::write_atomic(path, txt.as_bytes(), true).map_err(|e| e.to_string())?;
+        self.x.settings.add_recent(path);
         self.file_path = Some(path.to_path_buf());
         self.dirty = false;
         self.status = format!("Saved {}", path.display());
@@ -772,23 +807,18 @@ impl App {
         false
     }
     fn export_gds(&mut self) {
-        if let Some(path) = rfd::FileDialog::new().add_filter("GDSII", &["gds"]).set_file_name("design.gds").save_file() {
-            match gds::write(&self.lib).and_then(|b| std::fs::write(&path, b).map_err(|e| e.to_string())) {
-                Ok(()) => self.status = format!("Exported GDSII to {}", path.display()),
-                Err(e) => self.status = format!("GDS export failed: {}", e),
-            }
-        }
+        self.x.export_open = true;
     }
     fn export_cif(&mut self) {
         if let Some(path) = rfd::FileDialog::new().add_filter("CIF", &["cif"]).set_file_name("design.cif").save_file() {
-            match std::fs::write(&path, cif::write(&self.lib)) {
+            match crate::settings::write_atomic(&path, cif::write(&self.lib).as_bytes(), true) {
                 Ok(()) => self.status = format!("Exported CIF to {}", path.display()),
                 Err(e) => self.status = format!("CIF export failed: {}", e),
             }
         }
     }
     fn add_image(&mut self, ctx: &egui::Context, path: &Path) -> Result<(), String> {
-        let (tex, w, h) = load_texture(ctx, path)?;
+        let (tex, w, h, tr) = load_texture(ctx, path)?;
         // Initial placement: fit the image to the current view.
         let span = 600.0 / self.scale;
         let s = span / w.max(h);
@@ -805,6 +835,7 @@ impl App {
             visible: true,
             locked: false,
             on_top: false,
+            trace: Some(tr),
         });
         self.sel_image = Some(self.images.len() - 1);
         self.dirty = true;
@@ -893,7 +924,7 @@ impl App {
         let (mods, keys) = ctx.input(|i| {
             let ks = [
                 Key::V, Key::R, Key::P, Key::W, Key::C, Key::T, Key::M, Key::H, Key::F, Key::G, Key::Escape, Key::Delete,
-                Key::Backspace, Key::Enter, Key::ArrowLeft, Key::ArrowRight, Key::ArrowUp, Key::ArrowDown, Key::Q, Key::E,
+                Key::Backspace, Key::Enter, Key::ArrowLeft, Key::ArrowRight, Key::ArrowUp, Key::ArrowDown, Key::Q, Key::E, Key::S, Key::K,
             ];
             (i.modifiers, ks.iter().filter(|k| i.key_pressed(**k)).copied().collect::<Vec<_>>())
         });
@@ -911,7 +942,9 @@ impl App {
                 Key::M => self.set_tool(Tool::Measure),
                 Key::H => self.set_tool(Tool::Pan),
                 Key::F => self.fit_pending = true,
-                Key::G => {
+                Key::G => self.set_tool(Tool::Move),
+                Key::K => self.set_tool(Tool::Trace),
+                Key::S => {
                     self.snap_grid = !self.snap_grid;
                     self.status = format!("Grid snap {}", if self.snap_grid { "on" } else { "off" });
                 }
@@ -924,7 +957,10 @@ impl App {
                     self.transform_selection(Xf::rotation_about(c, -90.0));
                 }
                 Key::Escape => {
-                    if !self.draft.is_empty() {
+                    self.x.highlight = None;
+                    if self.x.move_base.is_some() {
+                        self.x.move_base = None;
+                    } else if !self.draft.is_empty() {
                         self.draft.clear();
                     } else if self.align.as_ref().map_or(false, |a| a.pending.is_some()) {
                         self.align.as_mut().unwrap().pending = None;
@@ -965,6 +1001,7 @@ impl App {
     }
     fn set_tool(&mut self, t: Tool) {
         self.align = None; // choosing a tool ends image registration
+        self.x.move_base = None;
         if self.tool != t {
             self.draft.clear();
             self.drag = Drag::None;
@@ -1016,6 +1053,21 @@ impl App {
                         ui.close_menu();
                         self.menu_open(ctx);
                     }
+                    let recent = self.x.settings.recent.clone();
+                    ui.add_enabled_ui(!recent.is_empty(), |ui| {
+                        ui.menu_button("Open recent", |ui| {
+                            for r in &recent {
+                                if ui.button(r.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default()).on_hover_text(r.display().to_string()).clicked() {
+                                    ui.close_menu();
+                                    self.open_path(ctx, r);
+                                }
+                            }
+                        });
+                    });
+                    if ui.button("Import DXF…").clicked() {
+                        self.x.dxf_open = true;
+                        ui.close_menu();
+                    }
                     if ui.button("Save project  (Cmd+S)").clicked() {
                         ui.close_menu();
                         self.save(false);
@@ -1025,7 +1077,7 @@ impl App {
                         self.save(true);
                     }
                     ui.separator();
-                    if ui.button("Export GDSII…  (Cmd+E)").clicked() {
+                    if ui.button("Export GDSII for Raith…  (Cmd+E)").clicked() {
                         ui.close_menu();
                         self.export_gds();
                     }
@@ -1088,9 +1140,48 @@ impl App {
                         ui.close_menu();
                     }
                     ui.checkbox(&mut self.show_grid, "Show grid");
-                    ui.checkbox(&mut self.snap_grid, "Snap to grid  (G)");
+                    ui.checkbox(&mut self.snap_grid, "Snap to grid  (S)");
                     ui.checkbox(&mut self.snap_vertex, "Snap to vertices");
+                    ui.checkbox(&mut self.x.settings.show_rulers, "Rulers");
                     ui.checkbox(&mut self.scroll_zooms, "Scroll wheel zooms (for a mouse)");
+                    ui.separator();
+                    ui.checkbox(&mut self.x.settings.show_wf, "Show write fields");
+                    ui.horizontal(|ui| {
+                        ui.label("field size");
+                        ui.add(egui::DragValue::new(&mut self.x.settings.wf_size).speed(1.0).range(1.0..=10000.0).suffix(" µm"));
+                    });
+                    ui.horizontal(|ui| {
+                        ui.label("field origin");
+                        ui.add(egui::DragValue::new(&mut self.x.settings.wf_origin.0).speed(1.0).prefix("x "));
+                        ui.add(egui::DragValue::new(&mut self.x.settings.wf_origin.1).speed(1.0).prefix("y "));
+                    });
+                    if ui.small_button("centre a field on (0,0)").clicked() {
+                        let h = self.x.settings.wf_size / 2.0;
+                        self.x.settings.wf_origin = (-h, -h);
+                    }
+                    ui.label(egui::RichText::new("Shapes crossing a field edge are outlined in red").weak().small());
+                });
+                ui.menu_button("Tools", |ui| {
+                    if ui.button("Layer boolean…").clicked() {
+                        self.x.layer_bool.open = true;
+                        ui.close_menu();
+                    }
+                    if ui.button("Pattern generators…").clicked() {
+                        self.x.gen_open = true;
+                        ui.close_menu();
+                    }
+                    if ui.button("Dose test matrix…").clicked() {
+                        self.x.dose.open = true;
+                        ui.close_menu();
+                    }
+                    if ui.button("Design rule check…").clicked() {
+                        self.x.drc_open = true;
+                        ui.close_menu();
+                    }
+                    if ui.button("Trace flake from image  (K)").clicked() {
+                        self.set_tool(Tool::Trace);
+                        ui.close_menu();
+                    }
                 });
                 ui.menu_button("Help", |ui| {
                     if ui.button("Controls & shortcuts").clicked() {
@@ -1116,7 +1207,7 @@ impl App {
     fn toolbar(&mut self, ctx: &egui::Context) {
         egui::TopBottomPanel::top("toolbar").show(ctx, |ui| {
             ui.horizontal_wrapped(|ui| {
-                for t in [Tool::Select, Tool::Pan, Tool::Rect, Tool::Polygon, Tool::Path, Tool::Circle, Tool::Text, Tool::Measure] {
+                for t in [Tool::Select, Tool::Move, Tool::Pan, Tool::Rect, Tool::Polygon, Tool::Path, Tool::Circle, Tool::Text, Tool::Measure, Tool::Trace] {
                     if ui.selectable_label(self.tool == t, t.label()).clicked() {
                         self.set_tool(t);
                     }
@@ -1137,7 +1228,19 @@ impl App {
                     Tool::Path => {
                         ui.separator();
                         ui.label("Width:");
-                        ui.add(egui::DragValue::new(&mut self.path_width).speed(0.01).range(0.001..=1e6).suffix(" µm"));
+                        ui.add(egui::DragValue::new(&mut self.path_width).speed(0.01).range(0.0..=1e6).suffix(" µm"))
+                            .on_hover_text("0 = single-pixel line (SPL) on Raith");
+                    }
+                    Tool::Trace => {
+                        ui.separator();
+                        ui.label("Tol.");
+                        ui.add(egui::Slider::new(&mut self.x.settings.trace_tol, 2.0..=120.0));
+                        ui.label("Smooth px");
+                        ui.add(egui::DragValue::new(&mut self.x.settings.trace_simplify).speed(0.1).range(0.0..=20.0));
+                    }
+                    Tool::Move => {
+                        ui.separator();
+                        ui.label(if self.x.move_base.is_none() { "Click the base point" } else { "Click the destination" });
                     }
                     Tool::Circle => {
                         ui.separator();
@@ -1230,8 +1333,11 @@ impl App {
             }
             if (num, dt) != (l.num, l.dt) && self.lib.layer_index(num, dt).is_none() {
                 self.arm_undo();
-                for c in &mut self.lib.cells {
-                    for s in &mut c.shapes {
+                for ci in 0..self.lib.cells.len() {
+                    if !self.lib.cells[ci].shapes.iter().any(|s| s.layer == l.num && s.dt == l.dt) {
+                        continue;
+                    }
+                    for s in &mut self.lib.cell_mut(ci).shapes {
                         if s.layer == l.num && s.dt == l.dt {
                             s.layer = num;
                             s.dt = dt;
@@ -1291,7 +1397,7 @@ impl App {
             if ui.button("New cell").clicked() {
                 let name = self.lib.unique_cell_name(self.new_cell_name.trim());
                 self.push_undo();
-                self.lib.cells.push(Cell::new(&name));
+                self.lib.add_cell(Cell::new(&name));
                 let idx = self.lib.cells.len() - 1;
                 self.cell_stack.push(self.cur);
                 self.open_cell(idx, false);
@@ -1411,6 +1517,13 @@ impl App {
                     start_align = true;
                 }
             });
+            ui.horizontal(|ui| {
+                ui.label("Trace tolerance");
+                ui.add(egui::Slider::new(&mut self.x.settings.trace_tol, 2.0..=120.0).show_value(true));
+            });
+            if ui.button("Trace flake outline (K)").on_hover_text("Then click inside the flake on the image").clicked() {
+                self.tool = Tool::Trace;
+            }
         }
         if start_align {
             self.set_tool(Tool::Select);
@@ -1601,6 +1714,7 @@ impl App {
                             self.delete_selection();
                         }
                     });
+                    self.shape_ops_ui(ui);
                 }
             });
         });
@@ -1627,6 +1741,29 @@ impl App {
                     ui.end_row();
                 });
                 ui.label(egui::RichText::new("A single selected cell reference becomes a GDS array (AREF); other selections are copied.").weak());
+                ui.checkbox(&mut self.x.arr_labels, "Add labels (A1, A2 … B1 …, rows from the bottom) as exposed polygons");
+                if self.x.arr_labels {
+                    let names: Vec<String> = self.lib.layers.iter().map(|l| l.label()).collect();
+                    egui::Grid::new("arrlab").num_columns(2).show(ui, |ui| {
+                        ui.label("label height");
+                        ui.add(egui::DragValue::new(&mut self.x.arr_label_h).speed(0.1).suffix(" µm").max_decimals(3));
+                        ui.end_row();
+                        ui.label("offset from lower-left");
+                        ui.horizontal(|ui| {
+                            ui.add(egui::DragValue::new(&mut self.x.arr_label_dx).speed(0.1).prefix("x ").max_decimals(3));
+                            ui.add(egui::DragValue::new(&mut self.x.arr_label_dy).speed(0.1).prefix("y ").max_decimals(3));
+                        });
+                        ui.end_row();
+                        ui.label("label layer");
+                        let cur = names.get(self.x.arr_label_layer).cloned().unwrap_or_default();
+                        egui::ComboBox::from_id_salt("arr_ll").selected_text(cur).show_ui(ui, |ui| {
+                            for (i, n) in names.iter().enumerate() {
+                                ui.selectable_value(&mut self.x.arr_label_layer, i, n);
+                            }
+                        });
+                        ui.end_row();
+                    });
+                }
                 if ui.button("Create").clicked() {
                     go = true;
                 }
@@ -1634,7 +1771,11 @@ impl App {
             if go {
                 let d = &self.array_dlg;
                 let (c, r, dx, dy) = (d.cols, d.rows, d.dx, d.dy);
+                let bb = self.sel_bbox();
                 self.array_selection(c, r, dx, dy);
+                if self.x.arr_labels && !bb.is_empty() {
+                    self.add_array_labels(c, r, dx, dy, bb);
+                }
                 open = false;
             }
             self.array_dlg.open = open;
@@ -1733,11 +1874,15 @@ impl App {
             draw_image(&painter, &view, img);
         }
         self.draw_design(&painter, &view, &bbs, &map);
+        self.draw_write_fields(&painter, &view);
         for img in self.images.iter().filter(|i| i.visible && i.on_top) {
             draw_image(&painter, &view, img);
         }
         self.draw_overlays(&painter, &view, &bbs, &map, hover_world, mods);
-        draw_scale_bar(&painter, &view);
+        let snapped = hover_world.map(|h| self.snap(h, &view, mods));
+        self.draw_tool_previews(&painter, &view, snapped, &bbs, &map);
+        draw_scale_bar(&painter, &view, if self.x.settings.show_rulers { 46.0 } else { 0.0 });
+        self.draw_rulers(&painter, &view, hover_world);
     }
 
     fn handle_tools(
@@ -2023,6 +2168,35 @@ impl App {
                 }
             }
             Tool::Pan => {}
+            Tool::Move => {
+                if resp.clicked() {
+                    if let Some(w) = cur {
+                        let q = self.snap(w, view, mods);
+                        self.move_tool_click(q);
+                    }
+                }
+                if resp.secondary_clicked() {
+                    self.x.move_base = None;
+                }
+            }
+            Tool::Trace => {
+                if resp.clicked() {
+                    if let Some(w) = cur {
+                        self.trace_at(w);
+                    }
+                }
+            }
+            Tool::Generate => {
+                if resp.clicked() {
+                    if let Some(w) = cur {
+                        let q = self.snap(w, view, mods);
+                        self.generate_at(q);
+                    }
+                }
+                if resp.secondary_clicked() {
+                    self.set_tool(Tool::Select);
+                }
+            }
         }
     }
 
@@ -2071,7 +2245,12 @@ impl App {
         let mut texts: Vec<(Pos2, String, f32, Color32)> = vec![];
         let clip = view.world_box();
         let mut budget: u64 = 400_000; // max primitives per frame
-        let ctx = DrawCtx { lib: &self.lib, view, clip, bbs, map, style: &style };
+        let wf = if self.x.settings.show_wf && self.x.settings.wf_size > 0.0 {
+            Some((self.x.settings.wf_size, p(self.x.settings.wf_origin.0, self.x.settings.wf_origin.1)))
+        } else {
+            None
+        };
+        let ctx = DrawCtx { lib: &self.lib, view, clip, bbs, map, style: &style, wf };
         draw_cell_rec(&ctx, self.cur, &Xf::ID, 0, &mut batches, &mut texts, &mut budget, false);
         for (mesh, lines) in batches {
             if !mesh.is_empty() {
@@ -2253,6 +2432,17 @@ struct DrawCtx<'a> {
     bbs: &'a [BBox],
     map: &'a HashMap<String, usize>,
     style: &'a HashMap<(u16, u16), (usize, Color32, bool)>,
+    wf: Option<(f64, P)>,
+}
+
+/// Does the box span a write-field boundary (not just touch one)?
+fn crosses_field(b: &BBox, wf: f64, o: P) -> bool {
+    let c = |lo: f64, hi: f64, o: f64| {
+        let k0 = ((lo - o) / wf + 1e-9).floor();
+        let k1 = ((hi - o) / wf - 1e-9).floor();
+        k1 > k0
+    };
+    !b.is_empty() && (c(b.min.x, b.max.x, o.x) || c(b.min.y, b.max.y, o.y))
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -2287,6 +2477,19 @@ fn draw_cell_rec(
         }
         let fill = col.gamma_multiply(if nested { 0.30 } else { 0.38 });
         let (mesh, lines) = &mut batches[li];
+        if let Some((wf, o)) = ctx.wf {
+            if crosses_field(&wb, wf, o) {
+                lines.push(egui::Shape::closed_line(box_screen(view, &wb), Stroke::new(2.0_f32, Color32::from_rgb(255, 60, 60))));
+            }
+        }
+        if let Geom::Path { pts, width } = &s.g {
+            if *width * xf.det().abs().sqrt() * view.scale < 1.0 {
+                // zero-width (single-pixel) or sub-pixel path: draw the centre line
+                let line: Vec<Pos2> = pts.iter().map(|q| view.to_screen(xf.apply(*q))).collect();
+                lines.push(egui::Shape::line(line, Stroke::new(1.5_f32, col)));
+                continue;
+            }
+        }
         if let Geom::Text { pos, text, height } = &s.g {
             let px = (*height * xf.det().abs().sqrt() * view.scale) as f32;
             let sp = view.to_screen(xf.apply(*pos));
@@ -2402,12 +2605,12 @@ fn draw_image(painter: &egui::Painter, view: &View, img: &BgImage) {
     painter.add(egui::Shape::mesh(mesh));
 }
 
-fn draw_scale_bar(painter: &egui::Painter, view: &View) {
+fn draw_scale_bar(painter: &egui::Painter, view: &View, left_inset: f32) {
     let target = 120.0 / view.scale;
     let pow = 10f64.powf(target.log10().floor());
     let nice = [1.0, 2.0, 5.0, 10.0].iter().map(|m| m * pow).filter(|v| *v <= target).last().unwrap_or(pow);
     let len_px = (nice * view.scale) as f32;
-    let o = view.rect.left_bottom() + Vec2::new(16.0, -16.0);
+    let o = view.rect.left_bottom() + Vec2::new(16.0 + left_inset, -16.0);
     let st = Stroke::new(2.0_f32, Color32::WHITE);
     painter.line_segment([o, o + Vec2::new(len_px, 0.0)], st);
     painter.line_segment([o, o + Vec2::new(0.0, -5.0)], st);
@@ -2459,9 +2662,13 @@ fn image_params(img: &BgImage) -> (f64, f64, bool, P) {
     (s, rot, mirror, xf.apply(p(img.w / 2.0, img.h / 2.0)))
 }
 
-fn load_texture(ctx: &egui::Context, path: &Path) -> Result<(egui::TextureHandle, f64, f64), String> {
+fn load_texture(ctx: &egui::Context, path: &Path) -> Result<(egui::TextureHandle, f64, f64, crate::trace::TraceImage), String> {
     let img = image::open(path).map_err(|e| e.to_string())?;
     let (w, h) = (img.width() as f64, img.height() as f64);
+    // A copy (at most 4096 px) kept for outline tracing.
+    let timg = if img.width() > 4096 || img.height() > 4096 { img.resize(4096, 4096, image::imageops::FilterType::Triangle) } else { img.clone() };
+    let trgba = timg.to_rgba8();
+    let tr = crate::trace::TraceImage { w: trgba.width() as usize, h: trgba.height() as usize, rgba: trgba.into_raw() };
     const MAX: u32 = 8192;
     let img = if img.width() > MAX || img.height() > MAX {
         img.resize(MAX, MAX, image::imageops::FilterType::Triangle)
@@ -2471,7 +2678,7 @@ fn load_texture(ctx: &egui::Context, path: &Path) -> Result<(egui::TextureHandle
     let rgba = img.to_rgba8();
     let ci = egui::ColorImage::from_rgba_unmultiplied([rgba.width() as usize, rgba.height() as usize], rgba.as_raw());
     let tex = ctx.load_texture(path.display().to_string(), ci, egui::TextureOptions::LINEAR);
-    Ok((tex, w, h))
+    Ok((tex, w, h, tr))
 }
 
 fn layer_combo(ui: &mut egui::Ui, s: &mut Shape, layers: &[Layer]) -> bool {
@@ -2619,8 +2826,9 @@ NAVIGATION
   Space + drag = pan       F = fit to design
 
 TOOLS
-  V select   R rectangle   P polygon   W path (wire)
-  C circle   T text        M ruler     H pan
+  V select   G move (base point -> destination)
+  R rectangle   P polygon   W path (wire; width 0 = SPL)
+  C circle   T text   M ruler   H pan   K trace image
   Polygon/path: click to add points; double-click,
   right-click or Enter to finish; Delete removes last point.
   Click the first point to close a polygon.
@@ -2629,11 +2837,17 @@ SELECTION & EDITING
   Click / shift-click / drag a box to select
   Drag selected items to move (snaps to grid)
   Arrow keys nudge by one grid step (shift = ×10)
+  Merge / Subtract / Intersect / XOR, Grow / Shrink and
+  Round corners are in the Properties panel (A = first
+  shape you select). Tools menu: layer booleans,
+  pattern generators, dose matrix, design rule check.
+  Move to coordinates: Properties panel
   Q / E rotate 90°   Cmd+D duplicate   Cmd+G group into cell
   Cmd+C / Cmd+V copy & paste (also between cells)
   Cmd+Z / Shift+Cmd+Z undo & redo   Delete delete
   Double-click a cell reference to edit that cell
   Hold Option (Alt) while drawing to disable snapping
+  S toggles grid snapping
   Type exact numbers in the Properties panel
 
 BACKGROUND IMAGES
@@ -2646,9 +2860,17 @@ BACKGROUND IMAGES
 FILES
   Open/drag-and-drop: .gds, .cif, .masklab,
   images (.png .jpg .tif .bmp)
-  Export: GDSII (1 nm grid) and CIF";
+  Export: GDSII for Raith (Cmd+E; merges overlaps,
+  splits holes, limits vertices, verifies the file),
+  GDSII as drawn, and CIF. DXF import: File menu.
+  Work is autosaved; after a crash you are offered
+  recovery on the next start.";
 
 impl eframe::App for App {
+    fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
+        self.clean_exit();
+    }
+
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         // Dropped files
         let dropped: Vec<PathBuf> = ctx.input(|i| i.raw.dropped_files.iter().filter_map(|f| f.path.clone()).collect());
@@ -2668,6 +2890,8 @@ impl eframe::App for App {
         self.right_panel(ctx);
         egui::CentralPanel::default().frame(egui::Frame::default()).show(ctx, |ui| self.canvas(ui));
         self.dialogs(ctx);
+        self.extra_dialogs(ctx);
+        self.housekeeping(ctx);
         let title = format!(
             "MaskLab — {}{}",
             self.file_path.as_ref().and_then(|p| p.file_name()).map(|n| n.to_string_lossy().to_string()).unwrap_or("untitled".into()),
