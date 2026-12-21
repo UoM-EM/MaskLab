@@ -32,7 +32,7 @@ To update, quit MaskLab, get the latest code (`git pull`) and run the same build
 
 Full step-by-step instructions, including updating, uninstalling and troubleshooting, are in **[docs/INSTALL.md](docs/INSTALL.md)**.
 
-Ready-built programs for each system are also produced by the automatic build on every push. Find them under the repository's **Actions** tab → latest run → *Artifacts*.
+**No Rust needed:** ready-built programs for macOS, Windows and Linux are on the **[Releases](https://github.com/UoM-EM/MaskLab/releases)** page.
 
 ## Using MaskLab
 

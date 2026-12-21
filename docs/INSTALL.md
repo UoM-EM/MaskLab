@@ -200,10 +200,24 @@ Your designs and `.masklab` projects are ordinary files wherever you saved them.
 
 ## Ready-built downloads
 
-Every push to GitHub automatically builds and tests MaskLab on Windows, macOS and Linux. To download a built program without installing Rust:
+To use MaskLab without installing Rust, download a ready-built program from the repository's **[Releases](https://github.com/UoM-EM/MaskLab/releases)** page:
 
-1. Open the repository on GitHub and click the **Actions** tab.
-2. Click the most recent successful **Build** run.
-3. Under **Artifacts**, download `MaskLab-Windows`, `MaskLab-macOS` or `MaskLab-Linux`.
+| System | File | Install |
+|---|---|---|
+| macOS | `MaskLab-<version>-macOS.zip` | Unzip and drag **MaskLab.app** into Applications. The first time, right-click it → **Open**. If macOS says it's damaged or can't be verified, use **System Settings → Privacy & Security → Open Anyway**, or run `xattr -dr com.apple.quarantine /Applications/MaskLab.app`. This is because the download isn't notarised by Apple. |
+| Windows | `MaskLab-<version>-Windows.zip` | Unzip and run **MaskLab.exe**. If SmartScreen warns, click **More info → Run anyway**. |
+| Linux | `MaskLab-<version>-Linux-x86_64.tar.gz` | Extract and run `./MaskLab/masklab`. |
 
-These downloads contain just the program file (`masklab.exe` on Windows, `masklab` on macOS and Linux), with no installer or Start Menu entry. For a normal installation, use the build scripts above.
+These are plain programs without Start Menu or applications-menu entries. For those, build with the scripts above.
+
+Builds of the very latest code (between releases) are under the **Actions** tab → latest **Build** run → *Artifacts*.
+
+### Making a release (maintainers)
+
+1. Update the version in `Cargo.toml` and `CITATION.cff`, and add the changes to `CHANGELOG.md`. Commit and push.
+2. Tag the version and push the tag:
+   ```
+   git tag -a v0.4.0 -m "MaskLab 0.4.0"
+   git push origin v0.4.0
+   ```
+3. GitHub builds MaskLab on all three systems and publishes the release with the downloads (about 10–15 minutes). If Zenodo is connected, the release also gets a DOI.
