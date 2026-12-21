@@ -2,14 +2,15 @@
 # Builds MaskLab.app for macOS and installs it into the Applications folder,
 # replacing any older version there.
 #
-# Usage:  ./build_mac.sh             build for this Mac and install into /Applications
-#         ./build_mac.sh universal   one app for both Apple Silicon and Intel Macs, installed
-#         ./build_mac.sh local       build only, leave MaskLab.app in this folder
+# Usage (from the MaskLab folder):
+#   ./install/macos.sh             build for this Mac and install into /Applications
+#   ./install/macos.sh universal   one app for both Apple Silicon and Intel Macs, installed
+#   ./install/macos.sh local       build only, leave MaskLab.app in the MaskLab folder
 #
 # Settings, recent files and autosaves live in ~/Library/Application Support/MaskLab,
 # so replacing the app never touches them.
 set -euo pipefail
-cd "$(dirname "$0")"
+cd "$(dirname "$0")/.."   # the MaskLab folder
 
 if ! command -v cargo >/dev/null 2>&1; then
   echo "Rust is not installed. Install it with:"
@@ -53,7 +54,7 @@ rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN" "$APP/Contents/MacOS/masklab"
 if command -v iconutil >/dev/null 2>&1; then
-  iconutil -c icns assets/MaskLab.iconset -o "$APP/Contents/Resources/MaskLab.icns"
+  iconutil -c icns assets/icons/MaskLab.iconset -o "$APP/Contents/Resources/MaskLab.icns"
 fi
 
 cat > "$APP/Contents/Info.plist" <<PLIST

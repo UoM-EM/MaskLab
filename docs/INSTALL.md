@@ -45,20 +45,20 @@ Accept the default option, then **close Terminal and open a new window**. If mac
 In the MaskLab folder:
 
 ```
-./build_mac.sh
+./install/macos.sh
 ```
 
 This builds MaskLab and installs it into **/Applications** (or `~/Applications` if your account can't write to /Applications). Open it from Launchpad, Spotlight or Finder.
 
 | Command | What it does |
 |---|---|
-| `./build_mac.sh` | build for this Mac and install into Applications |
-| `./build_mac.sh universal` | one app that runs on both Apple Silicon and Intel Macs (useful for sharing) |
-| `./build_mac.sh local` | build only; leaves `MaskLab.app` in the folder |
+| `./install/macos.sh` | build for this Mac and install into Applications |
+| `./install/macos.sh universal` | one app that runs on both Apple Silicon and Intel Macs (useful for sharing) |
+| `./install/macos.sh local` | build only; leaves `MaskLab.app` in the folder |
 
 ### Updating
 
-Quit MaskLab (⌘Q), then run `git pull` and `./build_mac.sh` again. The script refuses to replace the app while it is running, so unsaved work can't be lost.
+Quit MaskLab (⌘Q), then run `git pull` and `./install/macos.sh` again. The script refuses to replace the app while it is running, so unsaved work can't be lost.
 
 ### Uninstalling
 
@@ -66,7 +66,7 @@ Delete `MaskLab.app` from Applications. To also remove settings and autosaves, d
 
 ### Troubleshooting
 
-- **"permission denied" running the script:** run `chmod +x build_mac.sh` once.
+- **"permission denied" running the script:** run `chmod +x install/*.sh` once.
 - **Old icon still in the Dock:** macOS caches icons. It catches up after a while, or log out and back in.
 - **App copied from someone else won't open ("unidentified developer"):** right-click the app → **Open** → **Open**. Apps you build yourself don't have this problem.
 
@@ -88,10 +88,10 @@ Optional but useful: install **Git for Windows** from <https://git-scm.com> to d
 
 Either:
 
-- **double-click `install_windows.bat`** in the MaskLab folder, or
+- **double-click `install\windows.bat`** in the MaskLab folder, or
 - in PowerShell, in the MaskLab folder:
   ```
-  powershell -ExecutionPolicy Bypass -File .\build_windows.ps1
+  powershell -ExecutionPolicy Bypass -File .\install\windows.ps1
   ```
 
 This builds MaskLab, installs it for your user account into `%LOCALAPPDATA%\Programs\MaskLab`, and adds **MaskLab to the Start Menu**. No administrator rights are needed.
@@ -101,11 +101,11 @@ This builds MaskLab, installs it for your user account into `%LOCALAPPDATA%\Prog
 | `-Desktop` | also put a shortcut on the desktop |
 | `-Local` | build only (`target\release\masklab.exe`), don't install |
 
-Example: `powershell -ExecutionPolicy Bypass -File .\build_windows.ps1 -Desktop`
+Example: `powershell -ExecutionPolicy Bypass -File .\install\windows.ps1 -Desktop`
 
 ### Updating
 
-Close MaskLab, get the latest code (`git pull` or a fresh ZIP), and run `install_windows.bat` again. The script waits for you to close MaskLab before replacing it.
+Close MaskLab, get the latest code (`git pull` or a fresh ZIP), and run `install\windows.bat` again. The script waits for you to close MaskLab before replacing it.
 
 ### Uninstalling
 
@@ -113,7 +113,7 @@ Delete the folder `%LOCALAPPDATA%\Programs\MaskLab` and the Start Menu shortcut 
 
 ### Troubleshooting
 
-- **"running scripts is disabled on this system":** use `install_windows.bat`, or the full `powershell -ExecutionPolicy Bypass -File …` command above. Both allow the script for this run only.
+- **"running scripts is disabled on this system":** use `install\windows.bat`, or the full `powershell -ExecutionPolicy Bypass -File …` command above. Both allow the script for this run only.
 - **`link.exe` not found / linker errors:** the C++ Build Tools are missing. Re-run `rustup-init.exe`, or install *Build Tools for Visual Studio* with the **Desktop development with C++** workload.
 - **Windows SmartScreen warning on a downloaded `.exe`:** click **More info → Run anyway**. Builds made on your own PC aren't affected.
 - **No icon on the `.exe`:** the build couldn't find the Windows resource compiler. The app works normally; installing the C++ Build Tools fixes the icon.
@@ -153,7 +153,7 @@ and open a new terminal.
 In the MaskLab folder:
 
 ```
-./build_linux.sh
+./install/linux.sh
 ```
 
 This installs, for your user only (no `sudo` needed):
@@ -162,11 +162,11 @@ This installs, for your user only (no `sudo` needed):
 - a menu entry, so MaskLab appears in your applications menu
 - the icon
 
-`./build_linux.sh local` builds only (`target/release/masklab`).
+`./install/linux.sh local` builds only (`target/release/masklab`).
 
 ### Updating
 
-Close MaskLab, run `git pull`, then `./build_linux.sh` again.
+Close MaskLab, run `git pull`, then `./install/linux.sh` again.
 
 ### Uninstalling
 

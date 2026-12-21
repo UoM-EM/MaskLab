@@ -5,10 +5,11 @@
 #   icon        ~/.local/share/icons/hicolor/<size>/apps/masklab.png
 # Settings and autosaves (~/.config/masklab) and your project files are never touched.
 #
-# Usage:  ./build_linux.sh          build + install
-#         ./build_linux.sh local    build only (target/release/masklab)
+# Usage (from the MaskLab folder):
+#   ./install/linux.sh          build + install
+#   ./install/linux.sh local    build only (target/release/masklab)
 set -euo pipefail
-cd "$(dirname "$0")"
+cd "$(dirname "$0")/.."   # the MaskLab folder
 
 if ! command -v cargo >/dev/null 2>&1; then
   echo "Rust is not installed. Install it with:"
@@ -38,8 +39,8 @@ APP_DIR="$HOME/.local/share/applications"
 ICON_ROOT="$HOME/.local/share/icons/hicolor"
 mkdir -p "$BIN_DIR" "$APP_DIR" "$ICON_ROOT/256x256/apps" "$ICON_ROOT/512x512/apps"
 install -m 755 "$BIN" "$BIN_DIR/masklab"
-install -m 644 assets/icon_256.png "$ICON_ROOT/256x256/apps/masklab.png"
-install -m 644 assets/icon_512.png "$ICON_ROOT/512x512/apps/masklab.png"
+install -m 644 assets/icons/icon_256.png "$ICON_ROOT/256x256/apps/masklab.png"
+install -m 644 assets/icons/icon_512.png "$ICON_ROOT/512x512/apps/masklab.png"
 
 cat > "$APP_DIR/masklab.desktop" <<DESKTOP
 [Desktop Entry]

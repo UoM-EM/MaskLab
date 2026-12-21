@@ -2,20 +2,16 @@
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
 mod app;
-mod boolean;
-mod cif;
-mod drc;
-mod dxf;
-mod font;
-mod gds;
-mod generators;
-mod geom;
+mod ebeam;
+mod formats;
+mod geometry;
 mod model;
-mod oasis;
-mod raith;
 mod settings;
-mod svg;
-mod trace;
+
+// Short paths used throughout the code (crate::gds, crate::geom, …)
+pub use ebeam::{drc, font, generators, raith, trace};
+pub use formats::{cif, dxf, gds, oasis, svg};
+pub use geometry::{boolean, geom};
 
 use eframe::egui;
 
@@ -33,7 +29,7 @@ fn main() -> eframe::Result<()> {
 }
 
 fn app_icon() -> egui::IconData {
-    let img = image::load_from_memory(include_bytes!("../assets/icon_256.png")).map(|i| i.to_rgba8());
+    let img = image::load_from_memory(include_bytes!("../assets/icons/icon_256.png")).map(|i| i.to_rgba8());
     match img {
         Ok(i) => egui::IconData { width: i.width(), height: i.height(), rgba: i.into_raw() },
         Err(_) => egui::IconData::default(),

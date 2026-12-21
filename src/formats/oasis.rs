@@ -1111,7 +1111,7 @@ mod interop {
         let dir = std::env::temp_dir().join("masklab_x");
         let dir = dir.as_path();
         std::fs::create_dir_all(dir).unwrap();
-        let mut lib = crate::cif::read(include_str!("../examples/demo.cif")).unwrap();
+        let mut lib = crate::cif::read(include_str!("../../examples/demo.cif")).unwrap();
         // add variety: circle, rotated+magnified ref, array, zero-width path, polygon
         let top = lib.cell_index("TOP").unwrap();
         let c = lib.cell_mut(top);
@@ -1139,7 +1139,7 @@ mod interop {
     #[test]
     #[ignore]
     fn dump_demo_json() {
-        let lib = crate::cif::read(include_str!("../examples/demo.cif")).unwrap();
+        let lib = crate::cif::read(include_str!("../../examples/demo.cif")).unwrap();
         std::fs::write(std::env::temp_dir().join("masklab_demo_lib.json"), serde_json::to_string(&lib).unwrap()).unwrap();
     }
     /// Reads files written by KLayout (made by the interop script) and prints a summary.

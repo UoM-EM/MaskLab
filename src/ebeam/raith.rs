@@ -341,7 +341,7 @@ mod tests {
     }
     #[test]
     fn demo_file_round_trip() {
-        let lib = crate::cif::read(include_str!("../examples/demo.cif")).unwrap();
+        let lib = crate::cif::read(include_str!("../../examples/demo.cif")).unwrap();
         for flatten in [false, true] {
             let opts = ExportOptions { flatten, ..Default::default() };
             let (out, _) = prepare(&lib, &opts);

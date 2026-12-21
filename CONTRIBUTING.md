@@ -21,7 +21,7 @@ For problems with a writer such as a Raith, include which software version loade
 
 File format changes should come with a round-trip test (write → read → compare). For GDSII and OASIS, also check them against another tool such as KLayout.
 
-The code layout is described in the README.
+The folder and code layout are described in the README.
 
 ## Licence
 

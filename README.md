@@ -24,9 +24,9 @@ You build MaskLab from source with Rust. This is one command after a one-time Ru
 
 | System | One-time setup | Build and install |
 |---|---|---|
-| **macOS** | `curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs \| sh` | `./build_mac.sh` → installs into **Applications** |
-| **Windows** | Run `rustup-init.exe` from [rustup.rs](https://rustup.rs) (accept the C++ Build Tools) | Double-click `install_windows.bat` → adds MaskLab to the **Start Menu** |
-| **Linux** | `curl … sh.rustup.rs \| sh` plus a few system packages | `./build_linux.sh` → adds MaskLab to your **applications menu** |
+| **macOS** | `curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs \| sh` | `./install/macos.sh` → installs into **Applications** |
+| **Windows** | Run `rustup-init.exe` from [rustup.rs](https://rustup.rs) (accept the C++ Build Tools) | Double-click `install\windows.bat` → adds MaskLab to the **Start Menu** |
+| **Linux** | `curl … sh.rustup.rs \| sh` plus a few system packages | `./install/linux.sh` → adds MaskLab to your **applications menu** |
 
 To update, quit MaskLab, get the latest code (`git pull`) and run the same build command again. Settings and projects are kept.
 
@@ -54,6 +54,24 @@ To try it, open `examples/demo.cif` (Hall-bar devices and alignment crosses) and
 
 GDSII and OASIS support has been cross-checked against KLayout in both directions.
 
+## Folder layout
+
+```
+MaskLab/
+├── README.md, LICENSE, CHANGELOG.md, CONTRIBUTING.md, CITATION.cff
+├── install/            build-and-install scripts
+│   ├── macos.sh          → Applications
+│   ├── windows.bat       → Start Menu (double-click; runs windows.ps1)
+│   ├── windows.ps1
+│   └── linux.sh          → applications menu
+├── docs/               INSTALL.md, USER_GUIDE.md, images/
+├── examples/           demo design (demo.cif) and mock micrograph (flake.png)
+├── assets/icons/       app icon in every size
+├── src/                source code (see below)
+├── Cargo.toml, Cargo.lock, build.rs    Rust project files
+└── .github/workflows/  automatic builds and releases
+```
+
 ## Building from source (developers)
 
 ```
@@ -61,16 +79,15 @@ cargo run --release          # run without installing
 cargo test                   # format round-trip and geometry tests
 ```
 
-| File | Purpose |
+| Folder / file | Purpose |
 |---|---|
-| `src/geom.rs` | points, transforms, triangulation, image-registration fits |
-| `src/model.rs` | library / cells / shapes / references |
-| `src/gds.rs`, `src/oasis.rs`, `src/cif.rs`, `src/dxf.rs`, `src/svg.rs` | file formats |
-| `src/boolean.rs` | merge/subtract/intersect/XOR, grow/shrink, holes (i_overlay engine) |
-| `src/raith.rs` | Raith-safe export preparation and read-back verification |
-| `src/drc.rs`, `src/trace.rs`, `src/generators.rs`, `src/font.rs` | design rule check, flake tracing, pattern generators, polygon font |
-| `src/settings.rs` | settings, autosave/recovery, safe file writing |
+| `src/main.rs` | program entry point |
 | `src/app.rs`, `src/app/tools.rs` | the editor interface (egui) |
+| `src/model.rs` | library / cells / shapes / references |
+| `src/settings.rs` | settings, autosave/recovery, safe file writing |
+| `src/formats/` | GDSII, OASIS, CIF, DXF, SVG |
+| `src/geometry/` | points and transforms, triangulation, registration fits; merge/subtract/intersect/XOR and grow/shrink (i_overlay engine) |
+| `src/ebeam/` | Raith-safe export, design rule check, pattern generators, flake tracing, polygon font |
 
 ## Citing MaskLab
 

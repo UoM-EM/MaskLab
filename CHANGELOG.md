@@ -4,8 +4,9 @@
 
 - **File formats:** OASIS read and write; compressed GDSII (`.gds.gz`); DXF export; SVG export; *File → Export as* menu. Exports are read back and checked.
 - **Background images:** projects store image paths relative to the project file, images are found after moving a folder, and a **Relink image…** button handles missing images (rescaling the alignment automatically for re-saved copies).
-- **Windows and Linux:** correct settings and autosave locations, crash-recovery detection, Ctrl key labels, Windows program icon, install scripts (`install_windows.bat`, `build_linux.sh`), automatic builds on all three systems.
-- `build_mac.sh` installs into Applications.
+- **Windows and Linux:** correct settings and autosave locations, crash-recovery detection, Ctrl key labels, Windows program icon, install scripts for every system (in `install/`), automatic builds on all three systems.
+- The macOS install script installs into Applications.
+- Tidier folder layout: install scripts in `install/`, icons in `assets/icons/`, source grouped into `formats/`, `geometry/` and `ebeam/`.
 - Dark theme by default; *View → Theme* (Dark / Light / Follow system).
 - *Move to coordinates* moved directly under *Transform selection*.
 - New install and user guides (`docs/`).

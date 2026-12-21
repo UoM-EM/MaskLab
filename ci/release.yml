@@ -1,0 +1,103 @@
+# Publishes a GitHub Release with ready-built programs for macOS, Windows and Linux
+# whenever a version tag is pushed, e.g.:
+#   git tag -a v0.3.0 -m "MaskLab 0.3.0" && git push origin v0.3.0
+# (If Zenodo is connected to the repository, each release also gets a DOI.)
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: Build ${{ matrix.name }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-latest
+            name: macOS
+          - os: windows-latest
+            name: Windows
+          - os: ubuntu-latest
+            name: Linux
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Linux build dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libxcb-render0-dev libxcb-shape0-dev libxcb-xfixes0-dev libxkbcommon-dev libssl-dev
+
+      - name: Test
+        run: cargo test --release
+
+      - name: Package (macOS, universal app)
+        if: runner.os == 'macOS'
+        run: |
+          ./install/macos.sh universal local
+          mkdir -p dist
+          ditto -c -k --keepParent MaskLab.app "dist/MaskLab-${{ github.ref_name }}-macOS.zip"
+
+      - name: Package (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          cargo build --release
+          New-Item -ItemType Directory -Force -Path pkg, dist | Out-Null
+          Copy-Item target\release\masklab.exe pkg\MaskLab.exe
+          Copy-Item README.md, LICENSE pkg\
+          Compress-Archive -Path pkg\* -DestinationPath "dist\MaskLab-${{ github.ref_name }}-Windows.zip"
+
+      - name: Package (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          cargo build --release
+          mkdir -p MaskLab dist
+          cp target/release/masklab MaskLab/
+          cp assets/icons/icon_256.png MaskLab/masklab.png
+          cp README.md LICENSE MaskLab/
+          tar czf "dist/MaskLab-${{ github.ref_name }}-Linux-x86_64.tar.gz" MaskLab
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-${{ matrix.name }}
+          path: dist/*
+
+  release:
+    name: Publish release
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          name: MaskLab ${{ github.ref_name }}
+          files: dist/*
+          body: |
+            ## Downloads
+
+            | System | File | How to install |
+            |---|---|---|
+            | **macOS** (Apple Silicon + Intel) | `MaskLab-${{ github.ref_name }}-macOS.zip` | Unzip and drag **MaskLab.app** into Applications. The app isn't notarised by Apple, so the first time, right-click it → **Open**. If macOS says the app is damaged or can't be verified, open **System Settings → Privacy & Security → Open Anyway**, or run `xattr -dr com.apple.quarantine /Applications/MaskLab.app` in Terminal. |
+            | **Windows** 10/11 | `MaskLab-${{ github.ref_name }}-Windows.zip` | Unzip anywhere and run **MaskLab.exe**. If SmartScreen warns, click **More info → Run anyway**. |
+            | **Linux** (x86-64) | `MaskLab-${{ github.ref_name }}-Linux-x86_64.tar.gz` | Extract and run `./MaskLab/masklab`. |
+
+            To build from source and install with menu and Start Menu entries, see [docs/INSTALL.md](https://github.com/${{ github.repository }}/blob/${{ github.ref_name }}/docs/INSTALL.md).
+
+            Changes in this version: see [CHANGELOG.md](https://github.com/${{ github.repository }}/blob/${{ github.ref_name }}/CHANGELOG.md).

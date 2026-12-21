@@ -2,17 +2,18 @@
 # Start Menu shortcut. Settings and autosaves (in %APPDATA%\MaskLab) and your
 # project files are never touched.
 #
-# Usage (from this folder, in PowerShell):
-#   powershell -ExecutionPolicy Bypass -File .\build_windows.ps1            # build + install
-#   powershell -ExecutionPolicy Bypass -File .\build_windows.ps1 -Desktop   # also add a desktop shortcut
-#   powershell -ExecutionPolicy Bypass -File .\build_windows.ps1 -Local     # build only
-# Or double-click install_windows.bat.
+# Usage (from the MaskLab folder, in PowerShell):
+#   powershell -ExecutionPolicy Bypass -File .\install\windows.ps1            # build + install
+#   powershell -ExecutionPolicy Bypass -File .\install\windows.ps1 -Desktop   # also add a desktop shortcut
+#   powershell -ExecutionPolicy Bypass -File .\install\windows.ps1 -Local     # build only
+# Or double-click install\windows.bat.
 param(
     [switch]$Desktop,
     [switch]$Local
 )
 $ErrorActionPreference = "Stop"
-Set-Location -Path $PSScriptRoot
+$root = Split-Path -Parent $PSScriptRoot   # the MaskLab folder
+Set-Location -Path $root
 
 if (-not (Get-Command cargo -ErrorAction SilentlyContinue)) {
     Write-Host "Rust is not installed." -ForegroundColor Yellow
@@ -23,7 +24,7 @@ if (-not (Get-Command cargo -ErrorAction SilentlyContinue)) {
 
 cargo build --release
 if ($LASTEXITCODE -ne 0) { Write-Host "Build failed." -ForegroundColor Red; exit 1 }
-$exe = Join-Path $PSScriptRoot "target\release\masklab.exe"
+$exe = Join-Path $root "target\release\masklab.exe"
 
 if ($Local) {
     Write-Host ""
@@ -41,7 +42,7 @@ if (Get-Process -Name masklab -ErrorAction SilentlyContinue) {
 $dest = Join-Path $env:LOCALAPPDATA "Programs\MaskLab"
 New-Item -ItemType Directory -Force -Path $dest | Out-Null
 Copy-Item $exe (Join-Path $dest "MaskLab.exe") -Force
-Copy-Item (Join-Path $PSScriptRoot "assets\MaskLab.ico") (Join-Path $dest "MaskLab.ico") -Force
+Copy-Item (Join-Path $root "assets\icons\MaskLab.ico") (Join-Path $dest "MaskLab.ico") -Force
 $target = Join-Path $dest "MaskLab.exe"
 
 $shell = New-Object -ComObject WScript.Shell

@@ -1,4 +1,4 @@
-# Draws the six candidate app icons (o1.png … o6.png) into assets/icon_options/.
+# Draws the six candidate app icons (o1.png … o6.png) into assets/icons/icon_options/.
 # Option 3 is the current icon. Needs: pip install cairocffi
 import cairocffi as cairo, math, os
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "icon_options")
