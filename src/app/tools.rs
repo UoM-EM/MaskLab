@@ -401,6 +401,9 @@ impl App {
                 self.fillet_selection(r);
             }
         });
+    }
+
+    pub(super) fn move_to_ui(&mut self, ui: &mut egui::Ui) {
         ui.separator();
         ui.label(egui::RichText::new("Move to coordinates").strong());
         ui.horizontal(|ui| {

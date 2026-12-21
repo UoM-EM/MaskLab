@@ -1714,6 +1714,7 @@ impl App {
                             self.delete_selection();
                         }
                     });
+                    self.move_to_ui(ui);
                     self.shape_ops_ui(ui);
                 }
             });
