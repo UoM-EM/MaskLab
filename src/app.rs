@@ -88,6 +88,9 @@ struct BgImage {
 #[derive(Serialize, Deserialize)]
 struct ImageMeta {
     path: PathBuf,
+    /// Path relative to the project file's folder (so moved folders still work).
+    #[serde(default)]
+    rel_path: Option<PathBuf>,
     xf: Xf,
     w: f64,
     h: f64,
@@ -736,7 +739,8 @@ impl App {
         self.images.clear();
         self.sel_image = None;
         self.align = None;
-        let mut missing = 0;
+        let (mut missing, mut moved) = (0, 0);
+        let mut notes: Vec<String> = vec![];
         for m in proj.images {
             let mut img = BgImage {
                 name: m.path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default(),
@@ -751,25 +755,57 @@ impl App {
                 on_top: m.on_top,
                 trace: None,
             };
-            match load_texture(ctx, &m.path) {
-                Ok((tex, w, h, tr)) => {
-                    img.tex = Some(tex);
-                    img.trace = Some(tr);
-                    img.w = w;
-                    img.h = h;
-                }
-                Err(_) => missing += 1,
+            // Where to look: the saved location, then relative to the project
+            // file, then next to the project file under the same name.
+            let base = path.parent().map(|p| p.to_path_buf()).unwrap_or_default();
+            let mut candidates = vec![m.path.clone()];
+            if let Some(r) = &m.rel_path {
+                candidates.push(base.join(r));
+            }
+            if let Some(n) = m.path.file_name() {
+                candidates.push(base.join(n));
+            }
+            let found = candidates.into_iter().find(|c| c.is_file());
+            match found {
+                Some(fp) => match attach_image_file(ctx, &mut img, &fp) {
+                    Ok(note) => {
+                        if fp != m.path {
+                            moved += 1;
+                        }
+                        if let Some(n) = note {
+                            notes.push(n);
+                        }
+                    }
+                    Err(_) => missing += 1,
+                },
+                None => missing += 1,
             }
             self.images.push(img);
         }
         self.file_path = Some(path.to_path_buf());
         self.dirty = false;
+        let mut msg = vec![];
+        if moved > 0 {
+            msg.push(format!("{} image(s) found in their new location relative to the project", moved));
+        }
         if missing > 0 {
-            self.status = format!("Project opened, but {} background image(s) could not be found", missing);
+            msg.push(format!(
+                "{} background image(s) could not be found — select it under Background images and use 'Relink image…'; the alignment is kept",
+                missing
+            ));
+        }
+        msg.extend(notes);
+        if !msg.is_empty() {
+            self.status = format!("Project opened. {}", msg.join(". "));
         }
         Ok(())
     }
     fn project_json(&self) -> Result<String, String> {
+        self.project_json_for(None)
+    }
+    /// `project` = where the project file will be written (for relative image paths).
+    fn project_json_for(&self, project: Option<&Path>) -> Result<String, String> {
+        let base = project.and_then(|p| p.parent());
         let proj = Project {
             format: "MaskLab project".into(),
             version: 1,
@@ -779,6 +815,7 @@ impl App {
                 .iter()
                 .map(|i| ImageMeta {
                     path: i.path.clone(),
+                    rel_path: base.and_then(|b| relative_path(b, &i.path)),
                     xf: i.xf,
                     w: i.w,
                     h: i.h,
@@ -793,7 +830,7 @@ impl App {
         serde_json::to_string_pretty(&proj).map_err(|e| e.to_string())
     }
     fn save_project(&mut self, path: &Path) -> Result<(), String> {
-        let txt = self.project_json()?;
+        let txt = self.project_json_for(Some(path))?;
         crate::settings::write_atomic(path, txt.as_bytes(), true).map_err(|e| e.to_string())?;
         self.x.settings.add_recent(path);
         self.file_path = Some(path.to_path_buf());
@@ -1480,6 +1517,7 @@ impl App {
         ui.separator();
         let mut fit = false;
         let mut start_align = false;
+        let mut relink = false;
         {
             let img = &mut self.images[si];
             ui.add(egui::Slider::new(&mut img.opacity, 0.0..=1.0).text("opacity"));
@@ -1533,6 +1571,31 @@ impl App {
             });
             if ui.button("Trace flake outline (K)").on_hover_text("Then click inside the flake on the image").clicked() {
                 self.tool = Tool::Trace;
+            }
+            if img.tex.is_none() {
+                ui.colored_label(Color32::from_rgb(255, 120, 120), format!("Image file not found:\n{}", img.path.display()));
+            }
+            if ui
+                .button(if img.tex.is_none() { "Relink image…  (alignment is kept)" } else { "Relink image…" })
+                .on_hover_text("Point to the image file's new location; the saved alignment is reapplied")
+                .clicked()
+            {
+                relink = true;
+            }
+        }
+        if relink {
+            let mut dlg = rfd::FileDialog::new().add_filter("Images", &["png", "jpg", "jpeg", "tif", "tiff", "bmp"]);
+            if let Some(dir) = self.images[si].path.parent().filter(|d| d.is_dir()) {
+                dlg = dlg.set_directory(dir);
+            }
+            if let Some(p) = dlg.pick_file() {
+                match attach_image_file(ctx, &mut self.images[si], &p) {
+                    Ok(note) => {
+                        self.dirty = true;
+                        self.status = format!("Relinked to {}{}", p.display(), note.map(|n| format!(". {}", n)).unwrap_or_default());
+                    }
+                    Err(e) => self.status = format!("Could not load image: {}", e),
+                }
             }
         }
         if start_align {
@@ -2673,6 +2736,58 @@ fn image_params(img: &BgImage) -> (f64, f64, bool, P) {
     (s, rot, mirror, xf.apply(p(img.w / 2.0, img.h / 2.0)))
 }
 
+/// Path of `target` relative to directory `base` (with `..` where needed).
+fn relative_path(base: &Path, target: &Path) -> Option<PathBuf> {
+    let b = std::fs::canonicalize(base).unwrap_or_else(|_| base.to_path_buf());
+    let t = std::fs::canonicalize(target).unwrap_or_else(|_| target.to_path_buf());
+    if !b.is_absolute() || !t.is_absolute() {
+        return None;
+    }
+    let bc: Vec<_> = b.components().collect();
+    let tc: Vec<_> = t.components().collect();
+    if bc.first() != tc.first() {
+        return None; // different drive/root
+    }
+    let common = bc.iter().zip(tc.iter()).take_while(|(x, y)| x == y).count();
+    let mut r = PathBuf::new();
+    for _ in common..bc.len() {
+        r.push("..");
+    }
+    for c in &tc[common..] {
+        r.push(c.as_os_str());
+    }
+    Some(r)
+}
+
+/// Load an image file into an existing background image, keeping its alignment.
+/// If the file has a different pixel size but the same aspect ratio (e.g. a
+/// resized copy), the alignment is rescaled to match.
+fn attach_image_file(ctx: &egui::Context, img: &mut BgImage, path: &Path) -> Result<Option<String>, String> {
+    let (tex, w, h, tr) = load_texture(ctx, path)?;
+    let mut note = None;
+    if img.w > 0.0 && img.h > 0.0 && ((w - img.w).abs() > 0.5 || (h - img.h).abs() > 0.5) {
+        let (sx, sy) = (img.w / w, img.h / h);
+        if (sx - sy).abs() / sx.max(sy) < 0.01 {
+            // new pixel (u', v') = old (u, v) / s  ->  xf' = xf ∘ scale(s)
+            let s = Xf { a: sx, e: sy, ..Xf::ID };
+            img.xf = img.xf.after(&s);
+            note = Some(format!("'{}' has a different pixel size ({}×{} instead of {}×{}); alignment rescaled", img.name, w, h, img.w, img.h));
+        } else {
+            note = Some(format!(
+                "'{}' has a different shape ({}×{} instead of {}×{}) — it may not be the same image; re-align it",
+                img.name, w, h, img.w, img.h
+            ));
+        }
+    }
+    img.tex = Some(tex);
+    img.trace = Some(tr);
+    img.w = w;
+    img.h = h;
+    img.path = path.to_path_buf();
+    img.name = path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+    Ok(note)
+}
+
 fn load_texture(ctx: &egui::Context, path: &Path) -> Result<(egui::TextureHandle, f64, f64, crate::trace::TraceImage), String> {
     let img = image::open(path).map_err(|e| e.to_string())?;
     let (w, h) = (img.width() as f64, img.height() as f64);
@@ -2914,5 +3029,33 @@ impl eframe::App for App {
             ctx.send_viewport_cmd(egui::ViewportCommand::Title(title.clone()));
             self.last_title = title;
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn relative_paths() {
+        let d = std::env::temp_dir().join(format!("ml_rel_{}", std::process::id()));
+        std::fs::create_dir_all(d.join("proj")).unwrap();
+        std::fs::create_dir_all(d.join("images/s1")).unwrap();
+        std::fs::write(d.join("images/s1/a.png"), b"x").unwrap();
+        std::fs::write(d.join("proj/b.png"), b"x").unwrap();
+        let r = relative_path(&d.join("proj"), &d.join("images/s1/a.png")).unwrap();
+        assert_eq!(r, PathBuf::from("../images/s1/a.png"));
+        assert_eq!(relative_path(&d.join("proj"), &d.join("proj/b.png")).unwrap(), PathBuf::from("b.png"));
+        assert!(d.join("proj").join(&r).is_file());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+    #[test]
+    fn rescale_keeps_alignment() {
+        // An image re-saved at half resolution must map the same features to the same place.
+        let xf = Xf { a: 0.1, b: 0.02, c: -60.0, d: 0.02, e: -0.1, f: 45.0 };
+        let (sx, sy) = (1200.0 / 600.0, 900.0 / 450.0);
+        let xf2 = xf.after(&Xf { a: sx, e: sy, ..Xf::ID });
+        let feature_old = p(800.0, 300.0);
+        let feature_new = p(400.0, 150.0);
+        assert!((xf.apply(feature_old) - xf2.apply(feature_new)).len() < 1e-12);
     }
 }

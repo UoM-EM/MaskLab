@@ -57,6 +57,8 @@ The export writes plain GDSII with a 1 nm database unit and cleans the design fo
 2. Type the **µm / pixel** if you know it, or use **Align with points…**: click a feature on the image, then the same point in the design. Use 2 points for rotation, scale and offset, or 3 or more for a least-squares fit. The RMS error is shown.
 3. **Trace flake outline (K):** click inside a flake (or any region of similar colour) on the image to get its outline as a polygon on the active layer. *Tolerance* sets how different a colour may be and still count as the same region. *Smooth px* simplifies the edge.
 
+**Keeping image alignments:** save your work as a `.masklab` project (⌘S). Each image's alignment, opacity and lock are stored with it. The image itself is linked, not copied. When you reopen a project, MaskLab looks for each image in three places: its saved location, the same place relative to the project file, and the project's own folder. So moving or copying the whole folder (project plus images) to another place or computer keeps everything working. If an image still can't be found, select it and click **Relink image…**. The saved alignment is reapplied, and a re-saved copy at a different resolution is rescaled automatically.
+
 ## Shape operations (Properties panel)
 
 The **first shape you select is A**; shift-click adds B.
