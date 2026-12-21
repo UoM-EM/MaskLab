@@ -41,11 +41,19 @@ impl Default for Settings {
     }
 }
 
+/// Where settings and autosaves live:
+/// macOS `~/Library/Application Support/MaskLab`, Windows `%APPDATA%\MaskLab`,
+/// Linux `~/.config/masklab` (or `$XDG_CONFIG_HOME/masklab`).
 pub fn config_dir() -> PathBuf {
-    let home = std::env::var_os("HOME").map(PathBuf::from).unwrap_or_else(|| PathBuf::from("."));
+    let home = std::env::var_os("HOME")
+        .or_else(|| std::env::var_os("USERPROFILE"))
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from("."));
     #[cfg(target_os = "macos")]
     let d = home.join("Library/Application Support/MaskLab");
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(target_os = "windows")]
+    let d = std::env::var_os("APPDATA").map(PathBuf::from).unwrap_or_else(|| home.join("AppData").join("Roaming")).join("MaskLab");
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
     let d = std::env::var_os("XDG_CONFIG_HOME").map(PathBuf::from).unwrap_or_else(|| home.join(".config")).join("masklab");
     let _ = std::fs::create_dir_all(&d);
     d
@@ -87,6 +95,19 @@ pub fn autosave_path() -> PathBuf {
     config_dir().join(format!("autosave-{}.masklab", std::process::id()))
 }
 
+#[cfg(windows)]
+fn pid_running(pid: u32) -> bool {
+    use std::os::windows::process::CommandExt;
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+    std::process::Command::new("tasklist")
+        .args(["/FI", &format!("PID eq {}", pid), "/NH", "/FO", "CSV"])
+        .creation_flags(CREATE_NO_WINDOW)
+        .output()
+        .map(|o| String::from_utf8_lossy(&o.stdout).contains(&format!("\"{}\"", pid)))
+        .unwrap_or(false)
+}
+
+#[cfg(not(windows))]
 fn pid_running(pid: u32) -> bool {
     std::process::Command::new("kill")
         .arg("-0")

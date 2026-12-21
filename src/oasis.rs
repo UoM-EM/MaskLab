@@ -1134,6 +1134,13 @@ mod interop {
         std::fs::write(dir.join("mk.cif"), crate::cif::write(&lib)).unwrap();
         std::fs::write(dir.join("mk.svg"), crate::svg::write(&lib, top, false)).unwrap();
     }
+    /// Writes the demo library as JSON (used to make documentation screenshots).
+    #[test]
+    #[ignore]
+    fn dump_demo_json() {
+        let lib = crate::cif::read(include_str!("../examples/demo.cif")).unwrap();
+        std::fs::write("/tmp/shot/demo_lib.json", serde_json::to_string(&lib).unwrap()).unwrap();
+    }
     /// Reads files written by KLayout (made by the interop script) and prints a summary.
     #[test]
     #[ignore]

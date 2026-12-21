@@ -1092,7 +1092,7 @@ impl App {
                         self.new_doc();
                         ui.close_menu();
                     }
-                    if ui.button("Open…  (Cmd+O)").clicked() {
+                    if ui.button(sc("Open…  (Cmd+O)")).clicked() {
                         ui.close_menu();
                         self.menu_open(ctx);
                     }
@@ -1111,16 +1111,16 @@ impl App {
                         self.x.dxf_open = true;
                         ui.close_menu();
                     }
-                    if ui.button("Save project  (Cmd+S)").clicked() {
+                    if ui.button(sc("Save project  (Cmd+S)")).clicked() {
                         ui.close_menu();
                         self.save(false);
                     }
-                    if ui.button("Save project as…  (Shift+Cmd+S)").clicked() {
+                    if ui.button(sc("Save project as…  (Shift+Cmd+S)")).clicked() {
                         ui.close_menu();
                         self.save(true);
                     }
                     ui.separator();
-                    if ui.button("Export GDSII for Raith…  (Cmd+E)").clicked() {
+                    if ui.button(sc("Export GDSII for Raith…  (Cmd+E)")).clicked() {
                         ui.close_menu();
                         self.export_gds();
                     }
@@ -1139,23 +1139,23 @@ impl App {
                     }
                 });
                 ui.menu_button("Edit", |ui| {
-                    if ui.add_enabled(!self.undo.is_empty(), egui::Button::new("Undo  (Cmd+Z)")).clicked() {
+                    if ui.add_enabled(!self.undo.is_empty(), egui::Button::new(sc("Undo  (Cmd+Z)"))).clicked() {
                         self.do_undo();
                     }
-                    if ui.add_enabled(!self.redo.is_empty(), egui::Button::new("Redo  (Shift+Cmd+Z)")).clicked() {
+                    if ui.add_enabled(!self.redo.is_empty(), egui::Button::new(sc("Redo  (Shift+Cmd+Z)"))).clicked() {
                         self.do_redo();
                     }
                     ui.separator();
-                    if ui.button("Copy  (Cmd+C)").clicked() {
+                    if ui.button(sc("Copy  (Cmd+C)")).clicked() {
                         self.copy_selection();
                         ui.close_menu();
                     }
-                    if ui.button("Paste  (Cmd+V)").clicked() {
+                    if ui.button(sc("Paste  (Cmd+V)")).clicked() {
                         let items = self.clipboard.clone();
                         self.paste_items(items, p(0.0, 0.0));
                         ui.close_menu();
                     }
-                    if ui.button("Duplicate  (Cmd+D)").clicked() {
+                    if ui.button(sc("Duplicate  (Cmd+D)")).clicked() {
                         self.duplicate_selection();
                         ui.close_menu();
                     }
@@ -1163,7 +1163,7 @@ impl App {
                         self.delete_selection();
                         ui.close_menu();
                     }
-                    if ui.button("Select all  (Cmd+A)").clicked() {
+                    if ui.button(sc("Select all  (Cmd+A)")).clicked() {
                         self.select_all();
                         ui.close_menu();
                     }
@@ -1172,7 +1172,7 @@ impl App {
                         self.array_dlg.open = true;
                         ui.close_menu();
                     }
-                    if ui.button("Group into new cell  (Cmd+G)").clicked() {
+                    if ui.button(sc("Group into new cell  (Cmd+G)")).clicked() {
                         self.group_selection();
                         ui.close_menu();
                     }
@@ -1857,7 +1857,7 @@ impl App {
         if self.show_help {
             let mut open = true;
             egui::Window::new("Controls & shortcuts").open(&mut open).show(ctx, |ui| {
-                ui.label(HELP);
+                ui.label(sc(HELP));
             });
             self.show_help = open;
         }
@@ -2679,6 +2679,15 @@ fn draw_image(painter: &egui::Painter, view: &View, img: &BgImage) {
     painter.add(egui::Shape::mesh(mesh));
 }
 
+/// Shortcut labels: Cmd on macOS, Ctrl on Windows and Linux.
+fn sc(s: &str) -> String {
+    if cfg!(target_os = "macos") {
+        s.to_string()
+    } else {
+        s.replace("Shift+Cmd+", "Ctrl+Shift+").replace("Cmd+", "Ctrl+").replace("Option (Alt)", "Alt")
+    }
+}
+
 fn draw_scale_bar(painter: &egui::Painter, view: &View, left_inset: f32) {
     let target = 120.0 / view.scale;
     let pow = 10f64.powf(target.log10().floor());
@@ -2947,8 +2956,8 @@ fn ref_editor(ui: &mut egui::Ui, r: &mut CellRef, names: &[String], grid: f64, o
 const HELP: &str = "\
 NAVIGATION
   Trackpad: two-finger scroll = pan, pinch = zoom
-  Mouse: middle-drag = pan, Cmd+/Ctrl + wheel = zoom
-       (or enableView > Scroll wheel zooms)
+  Mouse: middle-drag = pan, Cmd+wheel = zoom
+       (or enable View > Scroll wheel zooms)
   Space + drag = pan       F = fit to design
 
 TOOLS
