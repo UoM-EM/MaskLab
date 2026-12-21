@@ -19,6 +19,8 @@ pub struct Settings {
     pub autosave_secs: u64,
     pub trace_tol: f32,
     pub trace_simplify: f64,
+    /// "dark" (default), "light" or "system"
+    pub theme: String,
 }
 
 impl Default for Settings {
@@ -37,6 +39,7 @@ impl Default for Settings {
             autosave_secs: 120,
             trace_tol: 25.0,
             trace_simplify: 2.0,
+            theme: "dark".into(),
         }
     }
 }

@@ -200,7 +200,6 @@ pub struct App {
 
 impl App {
     pub fn new(cc: &eframe::CreationContext<'_>) -> Self {
-        cc.egui_ctx.set_visuals(egui::Visuals::dark());
         let mut app = App {
             lib: Library::new(),
             cur: 0,
@@ -247,6 +246,7 @@ impl App {
             fit_pending: false,
             x: tools::Extra::new(),
         };
+        apply_theme(&cc.egui_ctx, &app.x.settings.theme);
         {
             let st = app.x.settings.clone();
             app.grid = st.grid;
@@ -1190,6 +1190,16 @@ impl App {
                     ui.checkbox(&mut self.snap_grid, "Snap to grid  (S)");
                     ui.checkbox(&mut self.snap_vertex, "Snap to vertices");
                     ui.checkbox(&mut self.x.settings.show_rulers, "Rulers");
+                    ui.horizontal(|ui| {
+                        ui.label("Theme:");
+                        let before = self.x.settings.theme.clone();
+                        ui.selectable_value(&mut self.x.settings.theme, "dark".to_string(), "Dark");
+                        ui.selectable_value(&mut self.x.settings.theme, "light".to_string(), "Light");
+                        ui.selectable_value(&mut self.x.settings.theme, "system".to_string(), "Follow system");
+                        if self.x.settings.theme != before {
+                            apply_theme(ctx, &self.x.settings.theme);
+                        }
+                    });
                     ui.checkbox(&mut self.scroll_zooms, "Scroll wheel zooms (for a mouse)");
                     ui.separator();
                     ui.checkbox(&mut self.x.settings.show_wf, "Show write fields");
@@ -2677,6 +2687,14 @@ fn draw_image(painter: &egui::Painter, view: &View, img: &BgImage) {
     mesh.add_triangle(0, 1, 2);
     mesh.add_triangle(0, 2, 3);
     painter.add(egui::Shape::mesh(mesh));
+}
+
+fn apply_theme(ctx: &egui::Context, theme: &str) {
+    ctx.set_theme(match theme {
+        "light" => egui::ThemePreference::Light,
+        "system" => egui::ThemePreference::System,
+        _ => egui::ThemePreference::Dark,
+    });
 }
 
 /// Shortcut labels: Cmd on macOS, Ctrl on Windows and Linux.

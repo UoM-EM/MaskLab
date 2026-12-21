@@ -39,6 +39,8 @@ Menus inside MaskLab show the right key names for your system.
 
 All coordinates are in **micrometres**. The y axis points up.
 
+**Theme:** MaskLab starts in dark mode. To change it, use **View → Theme**: *Dark*, *Light* or *Follow system*. The choice is remembered. The drawing canvas stays dark in every theme, so layer colours stay easy to see.
+
 ---
 
 ## 2. Navigating the view
@@ -231,7 +233,7 @@ Zero-width paths are kept as paths, which the Raith writes as single-pixel lines
 - **Safe saving:** files are written to a temporary file and then swapped in, so a crash can't leave a half-written file. The previous version is kept as `.bak`.
 - **Unsaved changes** prompt when quitting.
 - **Undo** keeps up to 200 steps.
-- **Settings** (grid, snapping, rulers, write fields, trace settings, recent files) are remembered. Their location is listed in [INSTALL.md](INSTALL.md#where-masklab-keeps-its-settings).
+- **Settings** (theme, grid, snapping, rulers, write fields, trace settings, recent files) are remembered. Their location is listed in [INSTALL.md](INSTALL.md#where-masklab-keeps-its-settings).
 
 ---
 
