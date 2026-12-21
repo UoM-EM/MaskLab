@@ -682,12 +682,16 @@ impl App {
         self.status = format!("Opened {}: {} cells, {} shapes, {} layers", what, self.lib.cells.len(), n, self.lib.layers.len());
     }
     fn open_path(&mut self, ctx: &egui::Context, path: &Path) {
-        let ext = path.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
+        let mut ext = path.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
+        let lower = path.to_string_lossy().to_lowercase();
+        if ext == "gz" && (lower.ends_with(".gds.gz") || lower.ends_with(".gds2.gz") || lower.ends_with(".gdsii.gz")) {
+            ext = "gds".into();
+        }
         let name = path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
         let res: Result<(), String> = match ext.as_str() {
             "gds" | "gds2" | "gdsii" | "gdz" => std::fs::read(path)
                 .map_err(|e| e.to_string())
-                .and_then(|b| gds::read(&b))
+                .and_then(|b| gds::read_any(&b))
                 .map(|lib| {
                     self.load_library(lib, &name);
                     self.file_path = None;
@@ -704,13 +708,21 @@ impl App {
                 self.import_dxf(path, None);
                 Ok(())
             }
+            "oas" | "oasis" => std::fs::read(path)
+                .map_err(|e| e.to_string())
+                .and_then(|b| crate::oasis::read(&b))
+                .map(|(lib, note)| {
+                    self.load_library(lib, &name);
+                    self.status = format!("{} — {}", self.status, note);
+                    self.file_path = None;
+                }),
             "png" | "jpg" | "jpeg" | "tif" | "tiff" | "bmp" => self.add_image(ctx, path),
             _ => Err(format!("Unsupported file type: .{}", ext)),
         };
         match res {
             Err(e) => self.status = format!("Error opening {}: {}", name, e),
             Ok(()) => {
-                if matches!(ext.as_str(), "gds" | "gds2" | "gdsii" | "cif" | "masklab" | "dxf") {
+                if matches!(ext.as_str(), "gds" | "gds2" | "gdsii" | "cif" | "masklab" | "dxf" | "oas" | "oasis") {
                     self.x.settings.add_recent(path);
                 }
             }
@@ -808,14 +820,6 @@ impl App {
     }
     fn export_gds(&mut self) {
         self.x.export_open = true;
-    }
-    fn export_cif(&mut self) {
-        if let Some(path) = rfd::FileDialog::new().add_filter("CIF", &["cif"]).set_file_name("design.cif").save_file() {
-            match crate::settings::write_atomic(&path, cif::write(&self.lib).as_bytes(), true) {
-                Ok(()) => self.status = format!("Exported CIF to {}", path.display()),
-                Err(e) => self.status = format!("CIF export failed: {}", e),
-            }
-        }
     }
     fn add_image(&mut self, ctx: &egui::Context, path: &Path) -> Result<(), String> {
         let (tex, w, h, tr) = load_texture(ctx, path)?;
@@ -1029,10 +1033,12 @@ impl App {
 
     fn menu_open(&mut self, ctx: &egui::Context) {
         if let Some(path) = rfd::FileDialog::new()
-            .add_filter("All supported", &["masklab", "gds", "gds2", "gdsii", "cif"])
+            .add_filter("All supported", &["masklab", "gds", "gds2", "gdsii", "gz", "oas", "oasis", "cif", "dxf"])
             .add_filter("MaskLab project", &["masklab"])
-            .add_filter("GDSII", &["gds", "gds2", "gdsii"])
+            .add_filter("GDSII (incl. .gds.gz)", &["gds", "gds2", "gdsii", "gz"])
+            .add_filter("OASIS", &["oas", "oasis"])
             .add_filter("CIF", &["cif"])
+            .add_filter("DXF", &["dxf"])
             .pick_file()
         {
             self.open_path(ctx, &path);
@@ -1081,10 +1087,14 @@ impl App {
                         ui.close_menu();
                         self.export_gds();
                     }
-                    if ui.button("Export CIF…").clicked() {
-                        ui.close_menu();
-                        self.export_cif();
-                    }
+                    ui.menu_button("Export as", |ui| {
+                        for f in tools::ExportFmt::ALL {
+                            if ui.button(f.label()).clicked() {
+                                ui.close_menu();
+                                self.export_format(f);
+                            }
+                        }
+                    });
                     ui.separator();
                     if ui.button("Add background image…").clicked() {
                         ui.close_menu();
@@ -2859,11 +2869,13 @@ BACKGROUND IMAGES
   3+ points give a least-squares fit with RMS error.
 
 FILES
-  Open/drag-and-drop: .gds, .cif, .masklab,
-  images (.png .jpg .tif .bmp)
-  Export: GDSII for Raith (Cmd+E; merges overlaps,
-  splits holes, limits vertices, verifies the file),
-  GDSII as drawn, and CIF. DXF import: File menu.
+  Open / drag-and-drop: .masklab, .gds, .gds.gz, .oas
+  (OASIS), .cif, .dxf, images (.png .jpg .tif)
+  Export (File > Export as): GDSII as drawn, GDSII
+  gzip (.gds.gz), OASIS, CIF, DXF, SVG picture.
+  Export GDSII for Raith (Cmd+E) merges overlaps,
+  splits holes, limits vertices and verifies the file.
+  Every export is read back and checked where possible.
   Work is autosaved; after a crash you are offered
   recovery on the next start.";
 

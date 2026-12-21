@@ -8,8 +8,10 @@ mod gds;
 mod generators;
 mod geom;
 mod model;
+mod oasis;
 mod raith;
 mod settings;
+mod svg;
 mod trace;
 
 use eframe::egui;

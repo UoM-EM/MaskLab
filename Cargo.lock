@@ -1795,6 +1795,7 @@ name = "masklab"
 version = "0.1.0"
 dependencies = [
  "eframe",
+ "flate2",
  "i_overlay",
  "image",
  "rfd",

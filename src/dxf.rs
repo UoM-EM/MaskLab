@@ -376,3 +376,180 @@ mod tests {
         assert_eq!(s[1].layer, 5);
     }
 }
+
+// ------------------------------------------------------------------ writer
+
+fn dxf_layer_name(l: u16, d: u16) -> String {
+    if d == 0 { l.to_string() } else { format!("L{}D{}", l, d) }
+}
+
+/// Write an ASCII DXF (R12 entities, units µm). Cells become blocks, the top
+/// cells' contents go into the drawing.
+pub fn write(lib: &Library) -> String {
+    use std::fmt::Write as _;
+    let mut s = String::new();
+    let pair = |s: &mut String, c: i32, v: &str| {
+        let _ = writeln!(s, "{}\n{}", c, v);
+    };
+    let f = |v: f64| format!("{:.6}", v);
+    pair(&mut s, 0, "SECTION");
+    pair(&mut s, 2, "HEADER");
+    pair(&mut s, 9, "$ACADVER");
+    pair(&mut s, 1, "AC1009");
+    pair(&mut s, 9, "$INSUNITS");
+    pair(&mut s, 70, "13");
+    pair(&mut s, 0, "ENDSEC");
+    // layer table
+    let mut keys: Vec<(u16, u16)> = lib.cells.iter().flat_map(|c| c.shapes.iter().map(|x| (x.layer, x.dt))).collect();
+    keys.sort();
+    keys.dedup();
+    pair(&mut s, 0, "SECTION");
+    pair(&mut s, 2, "TABLES");
+    pair(&mut s, 0, "TABLE");
+    pair(&mut s, 2, "LAYER");
+    pair(&mut s, 70, &keys.len().to_string());
+    for (i, (l, d)) in keys.iter().enumerate() {
+        pair(&mut s, 0, "LAYER");
+        pair(&mut s, 2, &dxf_layer_name(*l, *d));
+        pair(&mut s, 70, "0");
+        pair(&mut s, 62, &((i % 254) + 1).to_string());
+        pair(&mut s, 6, "CONTINUOUS");
+    }
+    pair(&mut s, 0, "ENDTAB");
+    pair(&mut s, 0, "ENDSEC");
+    let tops = lib.top_cells();
+    let emit_cell = |s: &mut String, c: &Cell| {
+        let mut pair = |c: i32, v: &str| {
+            let _ = writeln!(s, "{}\n{}", c, v);
+        };
+        for sh in &c.shapes {
+            let ln = dxf_layer_name(sh.layer, sh.dt);
+            match &sh.g {
+                Geom::Circle { c, r, .. } => {
+                    pair(0, "CIRCLE");
+                    pair(8, &ln);
+                    pair(10, &f(c.x));
+                    pair(20, &f(c.y));
+                    pair(40, &f(*r));
+                }
+                Geom::Text { pos, text, height } => {
+                    pair(0, "TEXT");
+                    pair(8, &ln);
+                    pair(10, &f(pos.x));
+                    pair(20, &f(pos.y));
+                    pair(40, &f(*height));
+                    pair(1, text);
+                }
+                Geom::Path { pts, width } => {
+                    pair(0, "POLYLINE");
+                    pair(8, &ln);
+                    pair(66, "1");
+                    pair(70, "0");
+                    pair(40, &f(*width));
+                    pair(41, &f(*width));
+                    for q in pts {
+                        pair(0, "VERTEX");
+                        pair(8, &ln);
+                        pair(10, &f(q.x));
+                        pair(20, &f(q.y));
+                    }
+                    pair(0, "SEQEND");
+                }
+                g => {
+                    pair(0, "POLYLINE");
+                    pair(8, &ln);
+                    pair(66, "1");
+                    pair(70, "1");
+                    for q in g.outline() {
+                        pair(0, "VERTEX");
+                        pair(8, &ln);
+                        pair(10, &f(q.x));
+                        pair(20, &f(q.y));
+                    }
+                    pair(0, "SEQEND");
+                }
+            }
+        }
+        for r in &c.refs {
+            let plain = r.col_pitch.y.abs() < 1e-12 && r.row_pitch.x.abs() < 1e-12 && r.rot.rem_euclid(360.0) < 1e-9;
+            let insts: Vec<(P, u32, u32)> = if !r.is_array() || plain {
+                vec![(r.origin, r.cols.max(1), r.rows.max(1))]
+            } else {
+                r.instance_xfs().iter().map(|x| (p(x.c, x.f), 1, 1)).collect()
+            };
+            for (o, cols, rows) in insts {
+                pair(0, "INSERT");
+                pair(8, "0");
+                pair(2, &r.cell);
+                pair(10, &f(o.x));
+                pair(20, &f(o.y));
+                pair(41, &f(r.mag));
+                pair(42, &f(if r.mirror { -r.mag } else { r.mag }));
+                pair(50, &f(r.rot));
+                if cols > 1 || rows > 1 {
+                    pair(70, &cols.to_string());
+                    pair(71, &rows.to_string());
+                    pair(44, &f(r.col_pitch.x));
+                    pair(45, &f(r.row_pitch.y));
+                }
+            }
+        }
+    };
+    pair(&mut s, 0, "SECTION");
+    pair(&mut s, 2, "BLOCKS");
+    for (i, c) in lib.cells.iter().enumerate() {
+        if tops.contains(&i) && lib.cells.iter().all(|o| o.refs.iter().all(|r| r.cell != c.name)) && tops.len() == 1 {
+            continue; // the single top cell is the drawing itself
+        }
+        pair(&mut s, 0, "BLOCK");
+        pair(&mut s, 8, "0");
+        pair(&mut s, 2, &c.name);
+        pair(&mut s, 70, "0");
+        pair(&mut s, 10, "0");
+        pair(&mut s, 20, "0");
+        emit_cell(&mut s, c);
+        pair(&mut s, 0, "ENDBLK");
+    }
+    pair(&mut s, 0, "ENDSEC");
+    pair(&mut s, 0, "SECTION");
+    pair(&mut s, 2, "ENTITIES");
+    if tops.len() == 1 {
+        emit_cell(&mut s, &lib.cells[tops[0]]);
+    } else {
+        for &t in &tops {
+            let _ = writeln!(s, "0\nINSERT\n8\n0\n2\n{}\n10\n0\n20\n0", lib.cells[t].name);
+        }
+    }
+    pair(&mut s, 0, "ENDSEC");
+    pair(&mut s, 0, "EOF");
+    s
+}
+
+#[cfg(test)]
+mod write_tests {
+    use super::*;
+    #[test]
+    fn roundtrip() {
+        let mut lib = Library::new();
+        let sub = lib.add_cell(Cell::new("SUB"));
+        lib.cell_mut(sub).shapes.push(Shape { layer: 2, dt: 0, g: Geom::Rect { min: p(0., 0.), max: p(3., 1.) } });
+        lib.cell_mut(0).shapes.push(Shape { layer: 1, dt: 0, g: Geom::Circle { c: p(5., 5.), r: 2.0, segs: 64 } });
+        let mut r = CellRef::new("SUB", p(10., 0.));
+        r.rot = 90.0;
+        r.mirror = true;
+        lib.cell_mut(0).refs.push(r);
+        let txt = write(&lib);
+        let (back, _) = read(&txt, None).unwrap();
+        let top = back.cells.iter().find(|c| c.name == "TOP").unwrap();
+        assert_eq!(top.shapes.len(), 1);
+        assert_eq!(top.refs.len(), 1);
+        assert_eq!(top.refs[0].cell, "SUB");
+        let x0 = top.refs[0].xf();
+        let x1 = lib.cells[0].refs[0].xf();
+        for q in [p(1.0, 0.0), p(0.0, 1.0)] {
+            assert!((x0.apply(q) - x1.apply(q)).len() < 1e-6, "{:?} {:?}", x0, x1);
+        }
+        let s = back.cells.iter().find(|c| c.name == "SUB").unwrap();
+        assert_eq!(s.shapes[0].g, Geom::Rect { min: p(0., 0.), max: p(3., 1.) });
+    }
+}

@@ -269,14 +269,30 @@ pub fn prepare(src: &Library, opts: &ExportOptions) -> (Library, Report) {
     (lib, rep)
 }
 
-/// Read the written bytes back and compare with what was meant to be written.
+/// Read the written GDSII bytes back and compare with what was meant to be written.
 pub fn verify(expected: &Library, bytes: &[u8]) -> Result<String, String> {
-    let back = crate::gds::read(bytes).map_err(|e| format!("Re-reading the file failed: {}", e))?;
+    let back = crate::gds::read_any(bytes).map_err(|e| format!("Re-reading the file failed: {}", e))?;
+    compare(expected, &back)
+}
+
+/// Compare a library with one read back from a file: cells, shape and reference
+/// counts, and extents (text labels excluded, since not all formats keep their size).
+pub fn compare(expected: &Library, back: &Library) -> Result<String, String> {
     if back.cells.len() != expected.cells.len() {
         return Err(format!("Cell count differs: wrote {}, read back {}", expected.cells.len(), back.cells.len()));
     }
-    let eb = expected.cell_bboxes();
-    let bb = back.cell_bboxes();
+    let strip = |l: &Library| {
+        let mut l = l.clone();
+        for i in 0..l.cells.len() {
+            if l.cells[i].shapes.iter().any(|s| matches!(s.g, Geom::Text { .. })) {
+                l.cell_mut(i).shapes.retain(|s| !matches!(s.g, Geom::Text { .. }));
+            }
+        }
+        l
+    };
+    let (es, bs) = (strip(expected), strip(back));
+    let eb = es.cell_bboxes();
+    let bb = bs.cell_bboxes();
     let mut shapes = 0;
     for (i, c) in expected.cells.iter().enumerate() {
         let Some(j) = back.cell_index(&c.name) else {

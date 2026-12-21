@@ -21,14 +21,20 @@ It is designed for day-to-day device design, with one key feature:
 The first build downloads dependencies and takes a few minutes. Later builds are quick.
 To run straight from source while developing, use `cargo run --release -- design.gds sample.png`.
 
-## Moving designs from other tools
+## File formats
 
-| From | How |
-|---|---|
-| CIF `.cif` | File > Open (or drag the file onto the window). Layer names are kept. |
-| GDSII `.gds` | Open directly. |
-| AutoCAD / other CAD `.dxf` | File > Import DXF… (choose units, or use the file's own). |
-| To the Raith | File > Export GDSII for Raith… (Cmd+E) — see below. |
+| Format | Open | Save / export | Notes |
+|---|---|---|---|
+| MaskLab project `.masklab` | ✓ | File > Save | Design plus background images and their alignment |
+| GDSII `.gds` | ✓ | Export GDSII for Raith (⌘E), or Export as > GDSII exactly as drawn | 1 nm database unit; read back and checked after writing |
+| Compressed GDSII `.gds.gz` | ✓ | Export as > GDSII gzip | Same content as .gds, much smaller |
+| OASIS `.oas` | ✓ | Export as > OASIS | Compressed. Circles are stored as true circles; arrays as repetitions. Reads files from KLayout and other tools (all point-list and repetition types, compressed blocks, name tables, trapezoids). |
+| CIF `.cif` | ✓ | Export as > CIF | 0.01 µm units; layer names kept |
+| DXF `.dxf` (CAD) | ✓ (File > Import DXF to choose units) | Export as > DXF | µm units; cells become blocks |
+| SVG `.svg` | – | Export as > SVG picture | Current cell, flattened, visible layers; for papers and slides |
+
+
+The OASIS and GDS support was cross-checked against KLayout. KLayout reads MaskLab's GDSII, .gds.gz, OASIS and DXF with identical shape counts and areas on every layer. MaskLab reads KLayout's OASIS output (default, strict-mode and uncompressed) with matching results.
 
 ## Exporting for the Raith (Cmd+E)
 
@@ -110,7 +116,9 @@ src/raith.rs  Raith-safe export preparation and read-back verification
 src/drc.rs    design rule check
 src/trace.rs  flake outline tracing from images
 src/generators.rs  pattern generators and corner rounding
-src/dxf.rs    DXF import
+src/dxf.rs    DXF import and export
+src/oasis.rs  OASIS reader and writer
+src/svg.rs    SVG export
 src/settings.rs  settings, autosave/recovery, safe file writing
 src/app.rs, src/app/tools.rs  the editor UI (egui)
 ```

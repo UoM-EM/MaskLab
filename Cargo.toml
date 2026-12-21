@@ -6,6 +6,7 @@ edition = "2024"
 
 [dependencies]
 eframe = "0.31"
+flate2 = "1.1.11"
 i_overlay = "9.3.0"
 image = { version = "0.25.10", default-features = false, features = ["bmp", "jpeg", "png", "tiff"] }
 rfd = "0.15"

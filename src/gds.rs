@@ -220,6 +220,24 @@ struct El {
     angle: f64,
 }
 
+/// Read GDSII, transparently un-gzipping .gds.gz data.
+pub fn read_any(data: &[u8]) -> Result<Library, String> {
+    if data.len() > 2 && data[0] == 0x1f && data[1] == 0x8b {
+        use std::io::Read;
+        let mut out = vec![];
+        flate2::read::GzDecoder::new(data).read_to_end(&mut out).map_err(|e| format!("gzip: {}", e))?;
+        return read(&out);
+    }
+    read(data)
+}
+
+pub fn gzip(data: &[u8]) -> Result<Vec<u8>, String> {
+    use std::io::Write;
+    let mut e = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::default());
+    e.write_all(data).map_err(|e| e.to_string())?;
+    e.finish().map_err(|e| e.to_string())
+}
+
 pub fn read(data: &[u8]) -> Result<Library, String> {
     let mut lib = Library { name: "LIB".into(), cells: vec![], layers: vec![] };
     let mut scale = 1e-3; // database unit in µm

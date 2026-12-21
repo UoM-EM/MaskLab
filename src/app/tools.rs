@@ -137,6 +137,40 @@ impl Extra {
     }
 }
 
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(super) enum ExportFmt {
+    GdsPlain,
+    GdsGz,
+    Oasis,
+    Cif,
+    Dxf,
+    Svg,
+}
+
+impl ExportFmt {
+    pub const ALL: [ExportFmt; 6] = [ExportFmt::GdsPlain, ExportFmt::GdsGz, ExportFmt::Oasis, ExportFmt::Cif, ExportFmt::Dxf, ExportFmt::Svg];
+    pub fn label(self) -> &'static str {
+        match self {
+            ExportFmt::GdsPlain => "GDSII, exactly as drawn (.gds)…",
+            ExportFmt::GdsGz => "GDSII, gzip-compressed (.gds.gz)…",
+            ExportFmt::Oasis => "OASIS (.oas)…",
+            ExportFmt::Cif => "CIF (.cif)…",
+            ExportFmt::Dxf => "DXF for CAD (.dxf)…",
+            ExportFmt::Svg => "SVG picture of the current cell (.svg)…",
+        }
+    }
+    fn ext(self) -> (&'static str, &'static str, &'static str) {
+        match self {
+            ExportFmt::GdsPlain => ("GDSII", "gds", "design.gds"),
+            ExportFmt::GdsGz => ("Compressed GDSII", "gz", "design.gds.gz"),
+            ExportFmt::Oasis => ("OASIS", "oas", "design.oas"),
+            ExportFmt::Cif => ("CIF", "cif", "design.cif"),
+            ExportFmt::Dxf => ("DXF", "dxf", "design.dxf"),
+            ExportFmt::Svg => ("SVG", "svg", "design.svg"),
+        }
+    }
+}
+
 const ANCHORS: [&str; 5] = ["centre", "lower-left", "lower-right", "upper-left", "upper-right"];
 const DXF_UNITS: [(&str, Option<f64>); 7] =
     [("Auto (from file)", None), ("nm", Some(1e-3)), ("µm", Some(1.0)), ("mm", Some(1000.0)), ("cm", Some(1e4)), ("inch", Some(25400.0)), ("mil", Some(25.4))];
@@ -684,6 +718,66 @@ impl App {
                 self.x.export_report =
                     Some(ExportReport { path, notes: vec!["Exported exactly as drawn (no Raith clean-up)".into()], warnings: vec![], verify });
             }
+            Err(e) => self.status = format!("Export failed: {}", e),
+        }
+    }
+
+    pub(super) fn export_format(&mut self, f: ExportFmt) {
+        let (fname, ext, default) = f.ext();
+        let Some(path) = rfd::FileDialog::new().add_filter(fname, &[ext]).set_file_name(default).save_file() else { return };
+        let mut notes = vec![];
+        let result: Result<(Vec<u8>, Result<String, String>), String> = (|| {
+            Ok(match f {
+                ExportFmt::GdsPlain => {
+                    let b = gds::write(&self.lib)?;
+                    let v = raith::verify(&self.lib, &b);
+                    notes.push("GDSII exactly as drawn (no Raith clean-up); 1 nm database unit".to_string());
+                    (b, v)
+                }
+                ExportFmt::GdsGz => {
+                    let raw = gds::write(&self.lib)?;
+                    let b = gds::gzip(&raw)?;
+                    let v = raith::verify(&self.lib, &b);
+                    notes.push(format!("gzip-compressed GDSII: {} KB (uncompressed {} KB). Decompress before loading on tools that don't read .gz.", b.len() / 1024, raw.len() / 1024));
+                    (b, v)
+                }
+                ExportFmt::Oasis => {
+                    let b = crate::oasis::write(&self.lib)?;
+                    let v = crate::oasis::read(&b).map_err(|e| format!("Re-reading failed: {}", e)).and_then(|(back, _)| raith::compare(&self.lib, &back));
+                    notes.push("OASIS with a 1 nm grid; each cell compressed; circles stored as true circles; text heights are not part of OASIS".to_string());
+                    let odd = self.lib.cells.iter().flat_map(|c| c.shapes.iter()).filter(|s| matches!(s.g, Geom::Path { width, .. } if ((width * 1000.0).round() as i64) % 2 == 1)).count();
+                    if odd > 0 {
+                        notes.push(format!("{} path(s) have an odd width in nm; OASIS stores half-widths, so they were rounded down by 1 nm", odd));
+                    }
+                    (b, v)
+                }
+                ExportFmt::Cif => {
+                    let txt = crate::cif::write(&self.lib);
+                    let v = crate::cif::read(&txt).map(|_| "CIF re-read OK".to_string());
+                    notes.push("CIF uses 0.01 µm units; magnified references cannot be expressed in CIF".to_string());
+                    (txt.into_bytes(), v)
+                }
+                ExportFmt::Dxf => {
+                    let txt = dxf::write(&self.lib);
+                    let v = dxf::read(&txt, None).map(|(back, _)| format!("DXF re-read OK ({} cells)", back.cells.len()));
+                    notes.push("DXF in µm ($INSUNITS = 13); cells are blocks, layer names are the GDS layer numbers".to_string());
+                    (txt.into_bytes(), v)
+                }
+                ExportFmt::Svg => {
+                    let txt = crate::svg::write(&self.lib, self.cur, true);
+                    notes.push(format!("SVG of cell '{}' (flattened, visible layers, y axis up, 1 unit = 1 µm)", self.cell().name));
+                    (txt.into_bytes(), Ok("SVG written".to_string()))
+                }
+            })
+        })();
+        match result {
+            Ok((bytes, verify)) => match settings::write_atomic(&path, &bytes, true) {
+                Ok(()) => {
+                    self.status = format!("Exported {}", path.display());
+                    self.x.export_report = Some(ExportReport { path, notes, warnings: vec![], verify });
+                }
+                Err(e) => self.status = format!("Export failed: {}", e),
+            },
             Err(e) => self.status = format!("Export failed: {}", e),
         }
     }
