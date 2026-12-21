@@ -1,7 +1,9 @@
 [package]
 name = "masklab"
-version = "0.1.0"
-description = "Mask layout editor for lithography (GDSII / CIF) with background-image registration"
+version = "0.3.0"
+license = "GPL-3.0-or-later"
+repository = "https://github.com/UoM-EM/MaskLab"
+description = "Mask layout editor for electron-beam and optical lithography (GDSII, OASIS, CIF, DXF) with background-image registration"
 edition = "2024"
 
 [dependencies]
