@@ -1,4 +1,4 @@
-//! Caltech Intermediate Format (CIF) — a widely used text-based layout format.
+//! Caltech Intermediate Format (CIF), a widely used text-based layout format.
 //! CIF coordinates are in centimicrons (0.01 µm) unless scaled by a DS a/b factor.
 
 use crate::geom::*;
